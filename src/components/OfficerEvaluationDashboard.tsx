@@ -149,13 +149,13 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
             <button
               type="button"
               onClick={() => onFilterChange(activeFilter === 'EVALUASI' ? 'ALL' : 'EVALUASI')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
                 activeFilter === 'EVALUASI'
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'bg-purple-100 hover:bg-purple-700 text-white border border-purple-500/50'
+                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-500 shadow-md ring-2 ring-amber-300'
+                  : 'bg-purple-700 hover:bg-purple-800 text-white border border-purple-800 shadow-md'
               }`}
             >
-              <span>{activeFilter === 'EVALUASI' ? 'Tampilkan Semua' : 'Filter CAPA Masuk Saja'}</span>
+              <span>{activeFilter === 'EVALUASI' ? '✓ Tampilkan Semua Sesi' : 'Filter CAPA Masuk Saja'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -227,23 +227,23 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
           onClick={() => onFilterChange('EVALUASI')}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
             activeFilter === 'EVALUASI'
-              ? 'bg-purple-900 text-white border-purple-500 shadow-md ring-2 ring-purple-400'
-              : 'bg-white hover:bg-purple-50/50 text-slate-800 border-purple-200'
+              ? 'bg-gradient-to-br from-purple-900 to-indigo-950 text-white border-purple-400 shadow-lg ring-2 ring-purple-300 -translate-y-0.5'
+              : 'bg-white hover:bg-purple-50/70 text-slate-800 border-purple-200 shadow-2xs hover:border-purple-300'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${activeFilter === 'EVALUASI' ? 'text-purple-800' : 'text-purple-700'}`}>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${activeFilter === 'EVALUASI' ? 'text-purple-100 drop-shadow-xs' : 'text-purple-700'}`}>
               CAPA Masuk
             </span>
-            <span className={`p-1 rounded-lg ${activeFilter === 'EVALUASI' ? 'bg-purple-800 text-amber-800' : 'bg-purple-100 text-purple-700'}`}>
+            <span className={`p-1 rounded-lg ${activeFilter === 'EVALUASI' ? 'bg-white/20 text-amber-300 border border-white/30 backdrop-blur-xs' : 'bg-purple-100 text-purple-700'}`}>
               <Flame className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="mt-2">
-            <span className={`text-xl font-extrabold ${activeFilter === 'EVALUASI' ? 'text-white' : 'text-purple-900'}`}>
+            <span className={`text-2xl font-black ${activeFilter === 'EVALUASI' ? 'text-white drop-shadow-sm' : 'text-purple-950'}`}>
               {inEvaluationCount}
             </span>
-            <span className={`text-[10px] block truncate ${activeFilter === 'EVALUASI' ? 'text-purple-800' : 'text-slate-500'}`}>
+            <span className={`text-[11px] block truncate font-semibold mt-0.5 ${activeFilter === 'EVALUASI' ? 'text-purple-200' : 'text-slate-500'}`}>
               Perlu Telaah Evaluator
             </span>
           </div>
@@ -255,23 +255,23 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
           onClick={() => onFilterChange('MENUNGGU_CAPA')}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
             activeFilter === 'MENUNGGU_CAPA'
-              ? 'bg-amber-900 text-white border-amber-500 shadow-md ring-2 ring-amber-400'
-              : 'bg-white hover:bg-amber-50/50 text-slate-800 border-amber-200'
+              ? 'bg-gradient-to-br from-amber-800 to-amber-950 text-white border-amber-400 shadow-lg ring-2 ring-amber-300 -translate-y-0.5'
+              : 'bg-white hover:bg-amber-50/70 text-slate-800 border-amber-200 shadow-2xs hover:border-amber-300'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${activeFilter === 'MENUNGGU_CAPA' ? 'text-amber-800' : 'text-amber-700'}`}>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${activeFilter === 'MENUNGGU_CAPA' ? 'text-amber-100 drop-shadow-xs' : 'text-amber-700'}`}>
               Menunggu Sarana
             </span>
-            <span className={`p-1 rounded-lg ${activeFilter === 'MENUNGGU_CAPA' ? 'bg-amber-800 text-white' : 'bg-amber-100 text-amber-700'}`}>
+            <span className={`p-1 rounded-lg ${activeFilter === 'MENUNGGU_CAPA' ? 'bg-white/20 text-white border border-white/30 backdrop-blur-xs' : 'bg-amber-100 text-amber-700'}`}>
               <Clock className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="mt-2">
-            <span className={`text-xl font-extrabold ${activeFilter === 'MENUNGGU_CAPA' ? 'text-white' : 'text-amber-900'}`}>
+            <span className={`text-2xl font-black ${activeFilter === 'MENUNGGU_CAPA' ? 'text-white drop-shadow-sm' : 'text-amber-950'}`}>
               {waitingSaranaCount}
             </span>
-            <span className={`text-[10px] block truncate ${activeFilter === 'MENUNGGU_CAPA' ? 'text-amber-800' : 'text-slate-500'}`}>
+            <span className={`text-[11px] block truncate font-semibold mt-0.5 ${activeFilter === 'MENUNGGU_CAPA' ? 'text-amber-200' : 'text-slate-500'}`}>
               Belum Kirim CAPA
             </span>
           </div>
@@ -283,23 +283,23 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
           onClick={() => onFilterChange('PERLU_PERBAIKAN')}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
             activeFilter === 'PERLU_PERBAIKAN'
-              ? 'bg-rose-900 text-white border-rose-500 shadow-md ring-2 ring-rose-400'
-              : 'bg-white hover:bg-rose-50/50 text-slate-800 border-rose-200'
+              ? 'bg-gradient-to-br from-rose-900 to-rose-950 text-white border-rose-400 shadow-lg ring-2 ring-rose-300 -translate-y-0.5'
+              : 'bg-white hover:bg-rose-50/70 text-slate-800 border-rose-200 shadow-2xs hover:border-rose-300'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-rose-200' : 'text-rose-700'}`}>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-rose-100 drop-shadow-xs' : 'text-rose-700'}`}>
               Perlu Revisi
             </span>
-            <span className={`p-1 rounded-lg ${activeFilter === 'PERLU_PERBAIKAN' ? 'bg-rose-800 text-white' : 'bg-rose-100 text-rose-700'}`}>
+            <span className={`p-1 rounded-lg ${activeFilter === 'PERLU_PERBAIKAN' ? 'bg-white/20 text-white border border-white/30 backdrop-blur-xs' : 'bg-rose-100 text-rose-700'}`}>
               <AlertTriangle className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="mt-2">
-            <span className={`text-xl font-extrabold ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-white' : 'text-rose-900'}`}>
+            <span className={`text-2xl font-black ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-white drop-shadow-sm' : 'text-rose-950'}`}>
               {needRevisionCount}
             </span>
-            <span className={`text-[10px] block truncate ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-rose-200' : 'text-slate-500'}`}>
+            <span className={`text-[11px] block truncate font-semibold mt-0.5 ${activeFilter === 'PERLU_PERBAIKAN' ? 'text-rose-200' : 'text-slate-500'}`}>
               Menunggu Revisi Sarana
             </span>
           </div>
@@ -311,23 +311,23 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
           onClick={() => onFilterChange('CLOSED')}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
             activeFilter === 'CLOSED'
-              ? 'bg-emerald-900 text-white border-emerald-500 shadow-md ring-2 ring-emerald-400'
-              : 'bg-white hover:bg-emerald-50/50 text-slate-800 border-emerald-200'
+              ? 'bg-gradient-to-br from-emerald-900 to-emerald-950 text-white border-emerald-400 shadow-lg ring-2 ring-emerald-300 -translate-y-0.5'
+              : 'bg-white hover:bg-emerald-50/70 text-slate-800 border-emerald-200 shadow-2xs hover:border-emerald-300'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${activeFilter === 'CLOSED' ? 'text-emerald-200' : 'text-emerald-700'}`}>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${activeFilter === 'CLOSED' ? 'text-emerald-100 drop-shadow-xs' : 'text-emerald-700'}`}>
               Selesai / Close
             </span>
-            <span className={`p-1 rounded-lg ${activeFilter === 'CLOSED' ? 'bg-emerald-800 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
+            <span className={`p-1 rounded-lg ${activeFilter === 'CLOSED' ? 'bg-white/20 text-white border border-white/30 backdrop-blur-xs' : 'bg-emerald-100 text-emerald-700'}`}>
               <CheckCircle2 className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="mt-2">
-            <span className={`text-xl font-extrabold ${activeFilter === 'CLOSED' ? 'text-white' : 'text-emerald-900'}`}>
+            <span className={`text-2xl font-black ${activeFilter === 'CLOSED' ? 'text-white drop-shadow-sm' : 'text-emerald-950'}`}>
               {closedCount}
             </span>
-            <span className={`text-[10px] block truncate ${activeFilter === 'CLOSED' ? 'text-emerald-200' : 'text-slate-500'}`}>
+            <span className={`text-[11px] block truncate font-semibold mt-0.5 ${activeFilter === 'CLOSED' ? 'text-emerald-200' : 'text-slate-500'}`}>
               CAPA Closed Sah
             </span>
           </div>
@@ -339,23 +339,23 @@ export const OfficerEvaluationDashboard: React.FC<OfficerEvaluationDashboardProp
           onClick={() => onFilterChange('ALL')}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
             activeFilter === 'ALL'
-              ? 'bg-white text-white border-blue-200 shadow-md ring-2 ring-slate-400'
-              : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
+              ? 'bg-gradient-to-br from-slate-800 to-slate-950 text-white border-slate-600 shadow-lg ring-2 ring-slate-400 -translate-y-0.5'
+              : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200 shadow-2xs hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${activeFilter === 'ALL' ? 'text-slate-700' : 'text-slate-500'}`}>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${activeFilter === 'ALL' ? 'text-slate-100 drop-shadow-xs' : 'text-slate-600'}`}>
               Total Sesi
             </span>
-            <span className={`p-1 rounded-lg ${activeFilter === 'ALL' ? 'bg-[#e8f1fb] text-white' : 'bg-slate-100 text-slate-700'}`}>
+            <span className={`p-1 rounded-lg ${activeFilter === 'ALL' ? 'bg-white/20 text-white border border-white/30 backdrop-blur-xs' : 'bg-slate-100 text-slate-700'}`}>
               <FileText className="w-3.5 h-3.5" />
             </span>
           </div>
           <div className="mt-2">
-            <span className={`text-xl font-extrabold ${activeFilter === 'ALL' ? 'text-white' : 'text-slate-900'}`}>
+            <span className={`text-2xl font-black ${activeFilter === 'ALL' ? 'text-white drop-shadow-sm' : 'text-slate-950'}`}>
               {totalCount}
             </span>
-            <span className={`text-[10px] block truncate ${activeFilter === 'ALL' ? 'text-slate-700' : 'text-slate-500'}`}>
+            <span className={`text-[11px] block truncate font-semibold mt-0.5 ${activeFilter === 'ALL' ? 'text-slate-200' : 'text-slate-500'}`}>
               {isOfficerOnlyFilter ? 'Penugasan Saya' : 'Semua Balai'}
             </span>
           </div>

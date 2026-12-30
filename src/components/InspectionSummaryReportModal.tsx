@@ -171,7 +171,7 @@ export const InspectionSummaryReportModal: React.FC<InspectionSummaryReportModal
               onClick={handleDownloadMatrixOnly}
               disabled={isDownloadingMatrix}
               className="px-3 py-2 bg-[#e8f1fb] hover:bg-[#d0e2f5] text-[#1e3a5f] hover:text-[#1e3a5f] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-blue-200 transition-colors cursor-pointer"
-              title="Unduh khusus Lampiran Matriks CAPA resmi untuk naskah SRIKANDI"
+              title="Unduh khusus Lampiran Matriks CAPA resmi format Microsoft Word (.doc) untuk naskah SRIKANDI"
             >
               <Download className="w-3.5 h-3.5 text-emerald-700" />
               <span className="hidden sm:inline">Unduh Lampiran Matriks (.pdf)</span>
@@ -277,9 +277,11 @@ export const InspectionSummaryReportModal: React.FC<InspectionSummaryReportModal
                   <td className="p-2.5 font-medium">{inspection.facility.picName} ({inspection.facility.picPhone})</td>
                 </tr>
                 <tr className="bg-slate-50">
-                  <td className="p-2.5 font-bold text-slate-600 border-r border-slate-200">Tenggat Waktu SLA (14 Hari)</td>
-                  <td className="p-2.5 font-bold text-amber-800">
-                    {formatIndonesianDate(inspection.srikandiLetter.deadlineDate)} ({sla.text})
+                  <td className="p-2.5 font-bold text-slate-600 border-r border-slate-200">Tenggat Waktu SLA</td>
+                  <td className="p-2.5 font-bold text-emerald-800">
+                    {inspection.requiresCapa !== false && inspection.status !== 'SELESAI_CLOSED'
+                      ? `${formatIndonesianDate(inspection.srikandiLetter.deadlineDate)} (${sla.text})`
+                      : `Bebas Batas Waktu (${inspection.status === 'SELESAI_CLOSED' ? 'Closed Tuntas' : 'Bebas CAPA'})`}
                   </td>
                   <td className="p-2.5 font-bold text-slate-600 border-r border-slate-200 border-l">Petugas PIC Balai</td>
                   <td className="p-2.5 font-bold text-slate-900">
@@ -430,7 +432,7 @@ export const InspectionSummaryReportModal: React.FC<InspectionSummaryReportModal
               title="Unduh dokumen lampiran Matriks CAPA resmi untuk SRIKANDI"
             >
               <Download className="w-3.5 h-3.5 text-emerald-800" />
-              <span>Unduh Matriks Lampiran (.pdf)</span>
+              <span>Unduh Matriks Lampiran (.doc / Word)</span>
             </button>
 
             <button

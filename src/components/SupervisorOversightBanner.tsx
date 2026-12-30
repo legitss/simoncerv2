@@ -38,13 +38,13 @@ export const SupervisorOversightBanner: React.FC<SupervisorOversightBannerProps>
   const needsRevision = inspections.filter((i) => i.status === 'PERLU_PERBAIKAN').length;
 
   const nearDeadlineH7 = inspections.filter((i) => {
-    if (i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
+    if (i.requiresCapa === false || i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
     const sla = calculateRemainingDays(i.srikandiLetter.deadlineDate);
     return !sla.isOverdue && sla.days <= 7;
   }).length;
 
   const overdue = inspections.filter((i) => {
-    if (i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
+    if (i.requiresCapa === false || i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
     const sla = calculateRemainingDays(i.srikandiLetter.deadlineDate);
     return sla.isOverdue;
   }).length;

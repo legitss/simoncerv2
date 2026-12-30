@@ -1,3 +1,5 @@
+import { generateCommodityMatrixWord } from './wordReportGenerator';
+export { generateCommodityMatrixWord };
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { InspectionSession, FindingItem } from '../types';
@@ -369,6 +371,11 @@ export async function generateInspectionSummaryPDF(inspection: InspectionSession
  * to attach to SRIKANDI for electronic signature (TTE).
  */
 export async function generateCommodityMatrixAttachmentPDF(inspection: InspectionSession): Promise<void> {
+  // Seluruh download matriks dialihkan ke format Microsoft Word (.doc)
+  return generateCommodityMatrixWord(inspection);
+}
+
+async function _legacyGenerateCommodityMatrixAttachmentPDF(inspection: InspectionSession): Promise<void> {
   const matrixConfig = getCommodityMatrixConfig(
     inspection.facility.type,
     inspection.facility.name,
@@ -385,78 +392,37 @@ export async function generateCommodityMatrixAttachmentPDF(inspection: Inspectio
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 12;
 
-  // 1. Kop Resmi BBPOM
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(30, 41, 59);
-  doc.text('BADAN PENGAWAS OBAT DAN MAKANAN REPUBLIK INDONESIA', pageWidth / 2, 11, { align: 'center' });
-
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text('BALAI BESAR PENGAWAS OBAT DAN MAKANAN DI SEMARANG', pageWidth / 2, 16, { align: 'center' });
-
+  // 1. Blok Lampiran Kanan Atas (Sesuai Format Resmi BBPOM di Semarang)
+  const lampiranX = pageWidth - margin - 95;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text('Jl Sukun Raya No 41 A Banyumanik Semarang | Telp: (024) 7612305', pageWidth / 2, 20, { align: 'center' });
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('Lampiran', lampiranX, 12);
+  doc.text(`Surat Dinas ${inspection.srikandiLetter.signerPosition || 'Plt. Kepala Balai Besar POM di Semarang'}`, lampiranX, 16.5);
+  doc.text(`Nomor   : ${inspection.srikandiLetter.letterNo}`, lampiranX, 21);
+  doc.text(`Tanggal : ${formatIndonesianDate(inspection.srikandiLetter.issuedDate)}`, lampiranX, 25.5);
 
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.6);
-  doc.line(margin, 22.5, pageWidth - margin, 22.5);
-  doc.setLineWidth(0.2);
-  doc.line(margin, 23.3, pageWidth - margin, 23.3);
-
-  // 2. Title Section (Lampiran Dokumen Pengantar TTE SRIKANDI)
+  // 2. Judul Matriks (Centered)
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('LAMPIRAN NASKAH DINAS EVALUASI CAPA / SURAT PENGANTAR SRIKANDI TTE', pageWidth / 2, 28, { align: 'center' });
-
   doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(matrixConfig.title, pageWidth / 2, 33, { align: 'center' });
+  doc.text(matrixConfig.title.toUpperCase(), pageWidth / 2, 34, { align: 'center' });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(
-    `Acuan Regulasi: ${matrixConfig.codeStandard} • Kode Unik CAPA: ${inspection.capaCode} • Surat SRIKANDI: ${inspection.srikandiLetter.letterNo}`,
-    pageWidth / 2,
-    37.5,
-    { align: 'center' }
-  );
-
-  // 3. Metadata Header Fields (sesuai format formulir resmi PDF BPOM)
+  // 3. Metadata Header Fields (4 Baris Resmi tanpa Izin Sarana / NIB & Surat SRIKANDI TTE)
   autoTable(doc, {
-    startY: 40,
+    startY: 38,
     margin: { left: margin, right: margin },
     theme: 'plain',
-    styles: { fontSize: 7.5, cellPadding: 1, textColor: [15, 23, 42] },
+    styles: { fontSize: 8.5, cellPadding: 0.8, textColor: [15, 23, 42] },
     columnStyles: {
-      0: { fontStyle: 'bold', cellWidth: 46, textColor: [71, 85, 105] },
-      1: { cellWidth: 90 },
-      2: { fontStyle: 'bold', cellWidth: 46, textColor: [71, 85, 105] },
-      3: { cellWidth: 90 },
+      0: { fontStyle: 'bold', cellWidth: 55, textColor: [51, 65, 85] },
+      1: { cellWidth: 215 },
     },
     body: [
-      [
-        matrixConfig.headerFields[0]?.label || 'Nama Sarana',
-        `: ${inspection.facility.name}`,
-        matrixConfig.headerFields[2]?.label || 'Tujuan Pemeriksaan',
-        `: ${inspection.inspectionScope}`,
-      ],
-      [
-        matrixConfig.headerFields[1]?.label || 'Alamat Sarana',
-        `: ${inspection.facility.address}`,
-        matrixConfig.headerFields[3]?.label || 'Tanggal Pemeriksaan',
-        `: ${formatIndonesianDate(inspection.inspectionDate)}`,
-      ],
-      [
-        'Nomor Izin / NIB',
-        `: ${inspection.facility.licenseNo}`,
-        'Surat SRIKANDI (TTE Asal)',
-        `: ${inspection.srikandiLetter.letterNo}`,
-      ],
+      [matrixConfig.headerFields[0]?.label || 'Nama Sarana', `: ${inspection.facility.name}`],
+      [matrixConfig.headerFields[1]?.label || 'Alamat', `: ${inspection.facility.address}`],
+      [matrixConfig.headerFields[2]?.label || 'Tujuan Pemeriksaan', `: ${inspection.inspectionScope}`],
+      [matrixConfig.headerFields[3]?.label || 'Tanggal Pemeriksaan', `: ${formatIndonesianDate(inspection.inspectionDate)}`],
     ],
   });
 

@@ -49,8 +49,14 @@ import { OfficerDirectoryModal } from './OfficerDirectoryModal';
 import { 
   sendSrikandiLetterNotification, 
   sendSrikandiMkLetterNotification,
-  sendOfficerAssignmentNotification 
+  sendOfficerAssignmentNotification,
+  sendConclusionCategoryNotification
 } from '../utils/whatsappGateway';
+import { 
+  getConclusionCategories, 
+  ConclusionCategoryConfig, 
+  substituteConclusionTemplate 
+} from '../utils/conclusionCategories';
 import { 
   UserCheck, 
   Phone, 
@@ -117,8 +123,23 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
   const [inspectionDate, setInspectionDate] = useState(defaultToday);
 
   // Hasil Kesimpulan Pemeriksaan Lapangan & Kategori (Diambil dari Hal/Perihal Surat)
+  const [conclusionCategories, setConclusionCategories] = useState<ConclusionCategoryConfig[]>(() => getConclusionCategories());
   const [conclusionCategory, setConclusionCategory] = useState<InspectionSession['conclusionCategory']>('TINDAK_LANJUT_CAPA');
   const [conclusionAutoDetected, setConclusionAutoDetected] = useState(false);
+
+  // Reload categories whenever modal opens or when updated from admin settings
+  useEffect(() => {
+    const syncCategories = () => {
+      setConclusionCategories(getConclusionCategories());
+    };
+    if (isOpen) {
+      syncCategories();
+    }
+    window.addEventListener('simoncer-conclusion-categories-updated', syncCategories);
+    return () => {
+      window.removeEventListener('simoncer-conclusion-categories-updated', syncCategories);
+    };
+  }, [isOpen]);
 
   // Inspection & SRIKANDI TTE Meta
   const [letterNo, setLetterNo] = useState('');
@@ -144,57 +165,48 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
   const [officerPosition, setOfficerPosition] = useState<string>(defaultOfficer.position);
   const [officerPhone, setOfficerPhone] = useState<string>(defaultOfficer.phone);
   const [officerEmail, setOfficerEmail] = useState<string>(defaultOfficer.email);
-  const [notifyOfficerWa, setNotifyOfficerWa] = useState<boolean>(true);
+  const [notifyOfficerWa] = useState<boolean>(true); // PIC Utama selalu wajib menerima notifikasi
+  const [notifyTeamMembersWa, setNotifyTeamMembersWa] = useState<boolean>(false); // Opsional untuk anggota tim pendamping
 
   // Anggota Tim Pemeriksa / Evaluator
   const [teamMembers, setTeamMembers] = useState<OfficerUser[]>([]);
   const [selectedTeamMemberId, setSelectedTeamMemberId] = useState<string>('');
 
   const getConclusionLabel = (cat?: InspectionSession['conclusionCategory']) => {
-    switch (cat) {
-      case 'PEMBINAAN':
-        return 'Pembinaan Teknis (Bimbingan Kepatuhan)';
-      case 'CLOSED_AUDIT':
-        return 'Closed Audit (Memenuhi Ketentuan / Tidak Kirim CAPA)';
-      case 'PERINGATAN':
-        return 'Peringatan (Perlu Tindak Lanjut CAPA)';
-      case 'PERINGATAN_KERAS':
-        return 'Peringatan Keras (Tindak Lanjut Ketat)';
-      case 'PENGHENTIAN_SEMENTARA':
-        return 'Penghentian Sementara Kegiatan (PSK)';
-      case 'TINDAK_LANJUT_CAPA':
-      default:
-        return 'Tindak Lanjut CAPA Reguler';
-    }
+    const found = conclusionCategories.find((c) => c.id === cat);
+    return found ? found.name : (cat || 'Tindak Lanjut CAPA');
   };
 
   // Auto-infer conclusion category from Hal/Perihal surat
   const inferConclusionFromSubject = (subj: string) => {
     const s = subj.toLowerCase();
+    const matched = conclusionCategories.find(
+      (c) => s.includes(c.name.toLowerCase()) || (c.id === 'PENGHENTIAN_SEMENTARA' && (s.includes('psk') || s.includes('penghentian')))
+    );
+    if (matched) {
+      setConclusionCategory(matched.id as any);
+      setRequiresCapa(matched.requiresCapa);
+      setConclusionAutoDetected(true);
+      return;
+    }
     if (s.includes('pembinaan')) {
-      setConclusionCategory('PEMBINAAN');
-      setRequiresCapa(false);
-      setConclusionAutoDetected(true);
+      const c = conclusionCategories.find((x) => x.id === 'PEMBINAAN');
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); return; }
     } else if (s.includes('closed') || s.includes('memenuhi ketentuan') || s.includes('mk')) {
-      setConclusionCategory('CLOSED_AUDIT');
-      setRequiresCapa(false);
-      setConclusionAutoDetected(true);
+      const c = conclusionCategories.find((x) => x.id === 'CLOSED_AUDIT');
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); return; }
     } else if (s.includes('peringatan keras')) {
-      setConclusionCategory('PERINGATAN_KERAS');
-      setRequiresCapa(true);
-      setConclusionAutoDetected(true);
+      const c = conclusionCategories.find((x) => x.id === 'PERINGATAN_KERAS');
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); return; }
     } else if (s.includes('peringatan')) {
-      setConclusionCategory('PERINGATAN');
-      setRequiresCapa(true);
-      setConclusionAutoDetected(true);
+      const c = conclusionCategories.find((x) => x.id === 'PERINGATAN');
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); return; }
     } else if (s.includes('penghentian') || s.includes('psk')) {
-      setConclusionCategory('PENGHENTIAN_SEMENTARA');
-      setRequiresCapa(true);
-      setConclusionAutoDetected(true);
-    } else if (s.includes('capa') || s.includes('tindak lanjut')) {
-      setConclusionCategory('TINDAK_LANJUT_CAPA');
-      setRequiresCapa(true);
-      setConclusionAutoDetected(true);
+      const c = conclusionCategories.find((x) => x.id === 'PENGHENTIAN_SEMENTARA');
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); return; }
+    } else {
+      const c = conclusionCategories.find((x) => x.id === 'TINDAK_LANJUT_CAPA') || conclusionCategories[0];
+      if (c) { setConclusionCategory(c.id as any); setRequiresCapa(c.requiresCapa); setConclusionAutoDetected(true); }
     }
   };
 
@@ -446,6 +458,7 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
     // Anggota Tim Pemeriksa / Evaluator Pendamping: Selalu biarkan kosong secara default (opsional dipilih admin)
     setTeamMembers([]);
     setSelectedTeamMemberId('');
+    setNotifyTeamMembersWa(false);
 
     // Clean facility name - NEVER let recipient titles like "Pemilik/ Penanggung Jawab" become facility name
     let cleanFacName = extracted.facility.name;
@@ -744,53 +757,75 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
     const countMayor = formattedFindings.filter((f) => f.category === 'MAYOR').length;
     const countMinor = formattedFindings.filter((f) => f.category === 'MINOR').length;
 
-    const saranaNotifications = autoNotify
-      ? requiresCapa
-        ? [
-            {
-              id: `NOTIF-${Date.now()}-WA`,
-              channel: 'WHATSAPP' as const,
-              recipient: `${picPhone} (${picName})`,
-              subject: `[SIMONCER] Surat Tindak Lanjut SRIKANDI No. ${letterNo}`,
-              content: `*PEMBERITAHUAN RESMI SIMONCER*\n\nYth. Pimpinan/PIC ${facilityName},\n\nSurat Tindak Lanjut Hasil Pemeriksaan telah diterbitkan melalui aplikasi SRIKANDI dan ditandatangani secara elektronik (TTE BSrE) oleh Kepala Balai:\n• No. Surat: ${letterNo}\n• Penandatangan: ${signerName} (${signerPosition})\n• Kode Unik CAPA: *${capaCode}*\n• Jumlah Temuan: ${findings.length} klausul (${countKritis} Kritis, ${countMayor} Mayor, ${countMinor} Minor)\n• Batas Waktu Tindak Lanjut: *${deadlineDate}* (${deadlineDays} hari kerja sejak surat diterima)\n• Petugas/Evaluator PIC: ${officerName}\n\nSilakan akses portal SIMONCER untuk mengunggah rencana dan bukti perbaikan Anda:\nhttps://simoncer.id/track?code=${capaCode}\n\nTerima kasih atas kerja samanya dalam menjaga kepatuhan regulasi.`,
-              sentAt: nowStr,
-              status: 'DELIVERED' as const,
-              triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
-            },
-            {
-              id: `NOTIF-${Date.now()}-EMAIL`,
-              channel: 'EMAIL' as const,
-              recipient: picEmail || 'compliance@sarana.co.id',
-              subject: `[SIMONCER - RESMI] Surat Tindak Lanjut SRIKANDI TTE Kepala Balai (Kode: ${capaCode})`,
-              content: `Yth. Bapak/Ibu ${picName} (${facilityName}),\n\nBersama ini kami sampaikan Surat Tindak Lanjut Hasil Pemeriksaan No. ${letterNo} yang telah ditandatangani secara elektronik oleh Kepala Balai melalui aplikasi SRIKANDI (BSrE BSSN).\n\nMohon segera menyampaikan dokumen Corrective and Preventive Action (CAPA) melalui sistem SIMONCER dengan Kode Unik ${capaCode} paling lambat tanggal ${deadlineDate}.\n\nPetugas / Evaluator PIC yang Ditugaskan: ${officerName}\n\nSalam hormat,\nAdmin Pengawasan SIMONCER`,
-              sentAt: nowStr,
-              status: 'DELIVERED' as const,
-              triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
-            },
-          ]
-        : [
-            {
-              id: `NOTIF-${Date.now()}-WA-MK`,
-              channel: 'WHATSAPP' as const,
-              recipient: `${picPhone} (${picName})`,
-              subject: `[SIMONCER] Pemberitahuan Hasil Pemeriksaan MK - No. ${letterNo}`,
-              content: `*PEMBERITAHUAN RESMI SIMONCER*\n\nYth. Pimpinan/PIC ${facilityName},\n\nSurat Hasil Pemeriksaan telah diterbitkan melalui aplikasi SRIKANDI (TTE BSrE) dengan hasil: *MEMENUHI KETENTUAN (MK)*.\n• No. Surat: ${letterNo}\n• Penandatangan: ${signerName}\n• Kesimpulan: Memenuhi Ketentuan Regulasi (Tidak Ada Kewajiban Kirim CAPA).\n\nTerima kasih atas kepatuhan standar mutu sarana Anda.`,
-              sentAt: nowStr,
-              status: 'DELIVERED' as const,
-              triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
-            },
-          ]
-      : [];
+    // Ambil konfigurasi kategori kesimpulan yang dipilih admin
+    const selectedCategoryConfig = conclusionCategories.find((c) => c.id === conclusionCategory);
+    
+    // ATURAN PENTING: Jika kategori mematikan notifikasi (Khusus Penghentian Sementara / PSK),
+    // maka pesan WhatsApp otomatis ke sarana TIDAK BOLEH dikirim!
+    const willSendWaToSarana = autoNotify && (selectedCategoryConfig ? selectedCategoryConfig.sendNotification : true);
 
-    // Notifikasi WhatsApp Khusus ke Petugas / Evaluator yang Ditugaskan
-    const officerNotification = notifyOfficerWa && officerPhone
+    const customWaContent = selectedCategoryConfig?.waMessageTemplate
+      ? substituteConclusionTemplate(selectedCategoryConfig.waMessageTemplate, {
+          capaCode,
+          facility: {
+            name: facilityName,
+            type: facilityType,
+            licenseNo,
+            address,
+            picName,
+            picPhone,
+            picEmail,
+          },
+          srikandiLetter: srikandiLetterData,
+          assignedOfficer: {
+            id: selectedOfficerId,
+            name: officerName,
+            nip: officerNip,
+            position: officerPosition,
+            phone: officerPhone,
+            email: officerEmail,
+          },
+          leadAuditor: officerName,
+          findings: formattedFindings,
+        })
+      : `*PEMBERITAHUAN RESMI SIMONCER*\n\nYth. Pimpinan/PIC ${facilityName},\n\nSurat Tindak Lanjut Hasil Pemeriksaan telah diterbitkan melalui aplikasi SRIKANDI (TTE BSrE Kepala Balai) No. ${letterNo}.`;
+
+    const saranaNotifications: any[] = [];
+    if (willSendWaToSarana && picPhone) {
+      saranaNotifications.push({
+        id: `NOTIF-${Date.now()}-WA`,
+        channel: 'WHATSAPP' as const,
+        recipient: `${picPhone} (${picName})`,
+        subject: `[SIMONCER] ${selectedCategoryConfig?.name || 'Surat Tindak Lanjut'} SRIKANDI No. ${letterNo}`,
+        content: customWaContent,
+        sentAt: nowStr,
+        status: 'DELIVERED' as const,
+        triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
+      });
+    }
+
+    if (autoNotify && picEmail) {
+      saranaNotifications.push({
+        id: `NOTIF-${Date.now()}-EMAIL`,
+        channel: 'EMAIL' as const,
+        recipient: picEmail,
+        subject: `[SIMONCER - RESMI] Hasil Pemeriksaan No. ${letterNo} (${selectedCategoryConfig?.name || 'Surat Tindak Lanjut'})`,
+        content: customWaContent,
+        sentAt: nowStr,
+        status: 'DELIVERED' as const,
+        triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
+      });
+    }
+
+    // Notifikasi WhatsApp Khusus ke Petugas / Evaluator PIC Utama (Wajib)
+    const officerNotification = officerPhone
       ? [
           {
             id: `NOTIF-${Date.now()}-OFFICER-WA`,
             channel: 'WHATSAPP' as const,
             recipient: `${officerPhone} (${officerName})`,
             subject: `[PENUGASAN RESMI] Evaluasi Tindak Lanjut CAPA - ${facilityName}`,
-            content: `*PENUGASAN EVALUASI CAPA (SIMONCER)*\n\nYth. ${officerName} (${officerNip}),\n\nAdmin Balai telah menugaskan Anda sebagai *Petugas / Evaluator PIC* untuk verifikasi & evaluasi berkas tindak lanjut sarana:\n• Sarana: *${facilityName}* (${facilityType})\n• No. Surat SRIKANDI: ${letterNo}\n• Status Kewajiban: *${requiresCapa ? `Wajib CAPA (Kode: ${capaCode})` : 'Memenuhi Ketentuan (MK)'}*\n• Batas Waktu: *${deadlineDate}*\n\nTerima kasih atas dedikasi dalam pengawasan mutu & kepatuhan regulasi.`,
+            content: `*PENUGASAN EVALUASI CAPA (SIMONCER)*\n\nYth. ${officerName} (${officerNip}),\n\nAdmin Balai telah menugaskan Anda sebagai *Petugas / Evaluator PIC* untuk verifikasi & evaluasi berkas tindak lanjut sarana:\n• Sarana: *${facilityName}* (${facilityType})\n• No. Surat SRIKANDI: ${letterNo}\n• Status Kewajiban: *${requiresCapa ? `Wajib CAPA (Kode: ${capaCode})` : 'Bebas Kewajiban CAPA (Closed / MK)'}*\n• Batas Waktu: *${requiresCapa ? deadlineDate : '- (Bebas SLA / Selesai)'}*\n\nTerima kasih atas dedikasi dalam pengawasan mutu & kepatuhan regulasi.`,
             sentAt: nowStr,
             status: 'DELIVERED' as const,
             triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
@@ -798,7 +833,21 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
         ]
       : [];
 
-    const initialNotifications = [...saranaNotifications, ...officerNotification];
+    // Notifikasi WhatsApp ke Anggota Tim Pendamping (Opsional jika diaktifkan)
+    const teamNotifications = (notifyTeamMembersWa && teamMembers.length > 0)
+      ? teamMembers.filter((m) => m.phone && m.phone !== officerPhone).map((m, idx) => ({
+          id: `NOTIF-${Date.now()}-TEAM-${idx}`,
+          channel: 'WHATSAPP' as const,
+          recipient: `${m.phone} (${m.name})`,
+          subject: `[PENUGASAN TIM] Evaluasi Tindak Lanjut CAPA - ${facilityName}`,
+          content: `*PENUGASAN ANGGOTA TIM EVALUATOR (SIMONCER)*\n\nYth. ${m.name},\n\nAdmin Balai telah menugaskan Anda sebagai *Anggota Tim Pemeriksa / Evaluator Pendamping* (Verifikator Utama: ${officerName}) untuk sarana *${facilityName}* (${facilityType}). No. Surat: ${letterNo}.\n\nSesi ini telah terhubung ke akun SIMONCER Anda pada filter Tugas Saya Saja.`,
+          sentAt: nowStr,
+          status: 'DELIVERED' as const,
+          triggerEvent: 'SURAT_TINDAK_LANJUT' as const,
+        }))
+      : [];
+
+    const initialNotifications = [...saranaNotifications, ...officerNotification, ...teamNotifications];
 
     const newAuditTrail: AuditTrailLog[] = [
       {
@@ -833,15 +882,27 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
     ];
 
     if (autoNotify) {
-      newAuditTrail.push({
-        id: `LOG-${Date.now()}-3`,
-        action: 'Notifikasi Otomatis Terkirim ke WhatsApp & Email Sarana',
-        actor: 'SIMONCER Auto-Notifier',
-        role: 'Sistem',
-        timestamp: nowStr,
-        details: `Pesan resmi terkirim ke WhatsApp ${picPhone} dan Email ${picEmail}.`,
-        badgeType: 'success',
-      });
+      if (willSendWaToSarana) {
+        newAuditTrail.push({
+          id: `LOG-${Date.now()}-3`,
+          action: 'Notifikasi Otomatis Terkirim ke WhatsApp & Email Sarana',
+          actor: 'SIMONCER Auto-Notifier',
+          role: 'Sistem',
+          timestamp: nowStr,
+          details: `Pesan resmi terkirim ke WhatsApp ${picPhone}${picEmail ? ` dan Email ${picEmail}` : ''}. Kategori: ${selectedCategoryConfig?.name || 'Tindak Lanjut CAPA'}.`,
+          badgeType: 'success',
+        });
+      } else if (selectedCategoryConfig && !selectedCategoryConfig.sendNotification) {
+        newAuditTrail.push({
+          id: `LOG-${Date.now()}-PSK-NOWA`,
+          action: `Notifikasi WhatsApp Sarana Dinonaktifkan (${selectedCategoryConfig.name})`,
+          actor: 'SIMONCER Security & Policy',
+          role: 'Sistem',
+          timestamp: nowStr,
+          details: `Sesuai ketentuan SOP Balai, kategori ${selectedCategoryConfig.name} tidak mengirimkan notifikasi WhatsApp otomatis ke nomor sarana ${picPhone}. Dokumen disampaikan secara manual/resmi oleh tim pengawas.`,
+          badgeType: 'warning',
+        });
+      }
     }
 
     const finalInspectionDate = inspectionDurationDays === 1 
@@ -894,20 +955,18 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
     };
 
     // Trigger WhatsApp Gateway (Fonnte) Notifications
-    if (autoNotify) {
-      if (requiresCapa) {
-        sendSrikandiLetterNotification(newSession).catch((err) => {
-          console.error('Gagal mengirim notifikasi Surat Tindak Lanjut via WhatsApp Gateway:', err);
-        });
-      } else {
-        sendSrikandiMkLetterNotification(newSession).catch((err) => {
-          console.error('Gagal mengirim notifikasi Surat Hasil MK via WhatsApp Gateway:', err);
-        });
-      }
+    // KHUSUS Penghentian Sementara (PSK) atau jika willSendWaToSarana = false: JANGAN kirim ke sarana!
+    if (willSendWaToSarana && selectedCategoryConfig) {
+      sendConclusionCategoryNotification(newSession, selectedCategoryConfig).catch((err) => {
+        console.error('Gagal mengirim notifikasi Hasil Kesimpulan via WhatsApp Gateway:', err);
+      });
     }
 
-    if (notifyOfficerWa && officerPhone) {
-      sendOfficerAssignmentNotification(newSession).catch((err) => {
+    if (officerPhone) {
+      sendOfficerAssignmentNotification({
+        ...newSession,
+        teamMembers: notifyTeamMembersWa ? teamMembers : [],
+      }).catch((err) => {
         console.error('Gagal mengirim notifikasi Penugasan Petugas via WhatsApp Gateway:', err);
       });
     }
@@ -1716,19 +1775,19 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
               </div>
             </div>
 
-            {/* WhatsApp Notification Checkbox for Officer */}
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-xs">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={notifyOfficerWa}
-                  onChange={(e) => setNotifyOfficerWa(e.target.checked)}
-                  className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
-                />
-                <span className="font-semibold text-emerald-950">
-                  Kirim Notifikasi Penugasan Resmi via WhatsApp ke Petugas / Evaluator
+            {/* WhatsApp Notification for Officer PIC Utama (Wajib) */}
+            <div className="flex items-center justify-between p-2.5 rounded-lg bg-emerald-50/90 border border-emerald-300 text-xs shadow-2xs">
+              <div className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">
+                  ✓
                 </span>
-              </label>
+                <span className="font-bold text-emerald-950">
+                  Notifikasi Penugasan Resmi via WhatsApp ke Petugas / Evaluator PIC Utama
+                </span>
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 border border-emerald-300 shrink-0">
+                  Wajib PIC
+                </span>
+              </div>
               <span className="font-mono text-[11px] text-emerald-800 font-bold hidden sm:inline">
                 {officerPhone}
               </span>
@@ -1748,34 +1807,57 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
 
               {/* Added Team Members List */}
               {teamMembers.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {teamMembers.map((member) => (
-                    <div
-                      key={member.id}
-                      className="p-2.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-xs shrink-0">
-                          {member.name.charAt(0)}
-                        </div>
-                        <div className="truncate">
-                          <span className="font-bold text-slate-800 text-xs block truncate">{member.name}</span>
-                          <span className="text-[10px] text-slate-500 block truncate">
-                            {member.position} • {member.phone}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTeamMember(member.id)}
-                        className="p-1 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
-                        title="Hapus dari Anggota Tim"
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {teamMembers.map((member) => (
+                      <div
+                        key={member.id}
+                        className="p-2.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <div className="flex items-center gap-2 truncate">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-xs shrink-0">
+                            {member.name.charAt(0)}
+                          </div>
+                          <div className="truncate">
+                            <span className="font-bold text-slate-800 text-xs block truncate">{member.name}</span>
+                            <span className="text-[10px] text-slate-500 block truncate">
+                              {member.position} • {member.phone}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTeamMember(member.id)}
+                          className="p-1 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                          title="Hapus dari Anggota Tim"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Opsi Kirim Notifikasi WhatsApp ke Anggota Tim Pendamping */}
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs mt-2">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={notifyTeamMembersWa}
+                        onChange={(e) => setNotifyTeamMembersWa(e.target.checked)}
+                        className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                      />
+                      <span className="font-semibold text-amber-950">
+                        Kirim Notifikasi Penugasan via WhatsApp ke Anggota Tim Pendamping ({teamMembers.length} Personil)
+                      </span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 border border-amber-300">
+                        Opsional
+                      </span>
+                    </label>
+                    <span className="font-mono text-[11px] text-amber-800 font-bold hidden sm:inline">
+                      {notifyTeamMembersWa ? '✓ Notifikasi WA Aktif' : 'Nonaktif (Tanpa WA)'}
+                    </span>
+                  </div>
+                </>
               ) : (
                 <div className="p-2.5 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-[11px] text-slate-500">
                   Belum ada anggota tim pendamping (opsional). Biarkan kosong jika verifikasi ditangani oleh 1 verifikator utama, atau pilih nama petugas pendamping di bawah jika audit dilakukan bersama tim.
@@ -1832,212 +1914,139 @@ export const NewInspectionModal: React.FC<NewInspectionModalProps> = ({
               )}
             </div>
 
-            {/* 6 Category Selection Cards */}
+            {/* Category Selection Cards (Dinamis dari Pengaturan Admin) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              
-              {/* 1. PEMBINAAN (Tidak Kirim CAPA) */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('PEMBINAAN');
-                  setRequiresCapa(false);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'PEMBINAAN'
-                    ? 'border-emerald-600 bg-emerald-50/70 shadow-xs ring-1 ring-emerald-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'PEMBINAAN' ? 'border-emerald-600 bg-emerald-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'PEMBINAAN' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Pembinaan
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                    Tidak Kirim CAPA
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Bimbingan teknis kepatuhan. SIMONCER mengirim notifikasi pembinaan tanpa link form CAPA.
-                </p>
-              </div>
+              {conclusionCategories.map((cat) => {
+                const isSelected = conclusionCategory === cat.id;
+                
+                // Peta warna card dan badge
+                let borderActive = 'border-purple-600 bg-purple-50/70 ring-purple-500';
+                let radioActive = 'border-purple-600 bg-purple-600';
+                let badgeStyle = 'bg-purple-100 text-purple-900 border-purple-300';
+                
+                if (cat.badgeColor === 'emerald') {
+                  borderActive = 'border-emerald-600 bg-emerald-50/70 ring-emerald-500';
+                  radioActive = 'border-emerald-600 bg-emerald-600';
+                  badgeStyle = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                } else if (cat.badgeColor === 'teal') {
+                  borderActive = 'border-teal-600 bg-teal-50/70 ring-teal-500';
+                  radioActive = 'border-teal-600 bg-teal-600';
+                  badgeStyle = 'bg-teal-100 text-teal-800 border-teal-200';
+                } else if (cat.badgeColor === 'amber') {
+                  borderActive = 'border-amber-600 bg-amber-50/70 ring-amber-500';
+                  radioActive = 'border-amber-600 bg-amber-600';
+                  badgeStyle = 'bg-amber-100 text-amber-900 border-amber-300';
+                } else if (cat.badgeColor === 'orange') {
+                  borderActive = 'border-orange-600 bg-orange-50/70 ring-orange-500';
+                  radioActive = 'border-orange-600 bg-orange-600';
+                  badgeStyle = 'bg-orange-100 text-orange-900 border-orange-300';
+                } else if (cat.badgeColor === 'red') {
+                  borderActive = 'border-red-600 bg-red-50/70 ring-red-500';
+                  radioActive = 'border-red-600 bg-red-600';
+                  badgeStyle = 'bg-red-100 text-red-900 border-red-300';
+                } else if (cat.badgeColor === 'blue') {
+                  borderActive = 'border-blue-600 bg-blue-50/70 ring-blue-500';
+                  radioActive = 'border-blue-600 bg-blue-600';
+                  badgeStyle = 'bg-blue-100 text-blue-900 border-blue-300';
+                }
 
-              {/* 2. CLOSED AUDIT (Tidak Kirim CAPA) */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('CLOSED_AUDIT');
-                  setRequiresCapa(false);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'CLOSED_AUDIT'
-                    ? 'border-teal-600 bg-teal-50/70 shadow-xs ring-1 ring-teal-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'CLOSED_AUDIT' ? 'border-teal-600 bg-teal-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'CLOSED_AUDIT' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Closed Audit
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-200 shrink-0">
-                    Tidak Kirim CAPA
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Hasil memenuhi ketentuan (MK) atau audit ditutup. Notifikasi WA hasil tanpa form CAPA.
-                </p>
-              </div>
-
-              {/* 3. PERINGATAN (Wajib Kirim CAPA) */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('PERINGATAN');
-                  setRequiresCapa(true);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'PERINGATAN'
-                    ? 'border-amber-600 bg-amber-50/70 shadow-xs ring-1 ring-amber-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'PERINGATAN' ? 'border-amber-600 bg-amber-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'PERINGATAN' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Peringatan
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
-                    Wajib Kirim CAPA
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Surat Peringatan resmi. Menerbitkan Kode CAPA dan link pengisian perbaikan sesuai SLA.
-                </p>
-              </div>
-
-              {/* 4. PERINGATAN KERAS (Wajib Kirim CAPA) */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('PERINGATAN_KERAS');
-                  setRequiresCapa(true);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'PERINGATAN_KERAS'
-                    ? 'border-orange-600 bg-orange-50/70 shadow-xs ring-1 ring-orange-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'PERINGATAN_KERAS' ? 'border-orange-600 bg-orange-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'PERINGATAN_KERAS' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Peringatan Keras
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 border border-orange-300 shrink-0">
-                    Wajib Kirim CAPA
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Temuan mayor berulang. Tindak lanjut ketat dengan pengawasan khusus evaluator Balai.
-                </p>
-              </div>
-
-              {/* 5. PENGHENTIAN SEMENTARA KEGIATAN (PSK) */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('PENGHENTIAN_SEMENTARA');
-                  setRequiresCapa(true);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'PENGHENTIAN_SEMENTARA'
-                    ? 'border-red-600 bg-red-50/70 shadow-xs ring-1 ring-red-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'PENGHENTIAN_SEMENTARA' ? 'border-red-600 bg-red-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'PENGHENTIAN_SEMENTARA' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Penghentian Sementara (PSK)
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 shrink-0">
-                    Wajib Kirim CAPA & PSK
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Sanksi PSK kegiatan tertentu hingga seluruh klausul kritis dipenuhi dan diverifikasi.
-                </p>
-              </div>
-
-              {/* 6. TINDAK LANJUT CAPA REGULER */}
-              <div
-                onClick={() => {
-                  setConclusionCategory('TINDAK_LANJUT_CAPA');
-                  setRequiresCapa(true);
-                }}
-                className={`p-3 rounded-xl border-2 transition-all cursor-pointer ${
-                  conclusionCategory === 'TINDAK_LANJUT_CAPA'
-                    ? 'border-purple-600 bg-purple-50/70 shadow-xs ring-1 ring-purple-500'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                    <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                      conclusionCategory === 'TINDAK_LANJUT_CAPA' ? 'border-purple-600 bg-purple-600' : 'border-slate-400'
-                    }`}>
-                      {conclusionCategory === 'TINDAK_LANJUT_CAPA' && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
-                    </span>
-                    Tindak Lanjut CAPA
-                  </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 shrink-0">
-                    Wajib Kirim CAPA
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
-                  Surat tindak lanjut CAPA reguler standar. Menerbitkan Kode Unik CAPA & link portal pengisian.
-                </p>
-              </div>
-
+                return (
+                  <div
+                    key={cat.id}
+                    onClick={() => {
+                      setConclusionCategory(cat.id as any);
+                      setRequiresCapa(cat.requiresCapa);
+                    }}
+                    className={`p-3 rounded-xl border-2 transition-all cursor-pointer relative ${
+                      isSelected
+                        ? `${borderActive} shadow-xs ring-1`
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 flex-wrap">
+                      <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                            isSelected ? radioActive : 'border-slate-400'
+                          }`}
+                        >
+                          {isSelected && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
+                        </span>
+                        {cat.name}
+                      </span>
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {!cat.sendNotification && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 shrink-0 flex items-center gap-0.5" title="Notifikasi WhatsApp dinonaktifkan khusus untuk kategori ini">
+                            <span>🔕 Tanpa WA</span>
+                          </span>
+                        )}
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${badgeStyle}`}>
+                          {cat.tagBadgeLabel || (cat.requiresCapa ? 'Wajib Kirim CAPA' : 'Tidak Kirim CAPA')}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10.5px] text-slate-600 mt-1.5 leading-relaxed">
+                      {cat.description}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Status Summary Banner */}
-            <div className={`p-2.5 rounded-lg border text-[11px] flex items-center justify-between ${
-              requiresCapa 
-                ? 'bg-purple-50 border-purple-200 text-purple-900' 
-                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-            }`}>
-              <div className="flex items-center gap-2">
-                <Info className="w-4 h-4 shrink-0" />
-                <span>
-                  Kategori Terpilih: <strong>{getConclusionLabel(conclusionCategory)}</strong> —{' '}
-                  {requiresCapa 
-                    ? 'Sistem akan menerbitkan Kode Unik CAPA & mengirimkan tautan portal pengisian CAPA ke sarana.' 
-                    : 'Sistem hanya mengirimkan naskah dinas SRIKANDI tanpa permintaan mengirimkan CAPA.'}
-                </span>
-              </div>
-              <span className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase shrink-0 ${
-                requiresCapa ? 'bg-purple-200 text-purple-900' : 'bg-emerald-200 text-emerald-900'
-              }`}>
-                {requiresCapa ? 'Wajib CAPA' : 'Closed / MK'}
-              </span>
-            </div>
+            {(() => {
+              const activeCat = conclusionCategories.find((c) => c.id === conclusionCategory);
+              const isWaDisabled = activeCat ? !activeCat.sendNotification : false;
+
+              if (isWaDisabled) {
+                return (
+                  <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <AlertTriangle className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-red-950 flex items-center gap-1.5 flex-wrap">
+                          <span>Kategori Khusus: <strong>{activeCat?.name}</strong></span>
+                          <span className="text-[10px] px-2 py-0.5 bg-red-200 text-red-900 rounded font-extrabold uppercase border border-red-300">
+                            🔕 Notifikasi WhatsApp Sarana Dinonaktifkan
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-red-800 mt-1 leading-relaxed">
+                          Sesuai SOP Balai, pemberitahuan sanksi <strong>{activeCat?.name}</strong> tidak dikirimkan otomatis melalui pesan WhatsApp ke nomor kontak sarana. Naskah dinas resmi & penetapan sanksi disampaikan secara langsung/fisik oleh tim pengawas Balai.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-md text-[10.5px] font-bold bg-red-600 text-white shrink-0 text-center self-start sm:self-auto">
+                      WA: Nonaktif
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
+                <div className={`p-2.5 rounded-lg border text-[11px] flex items-center justify-between ${
+                  requiresCapa 
+                    ? 'bg-purple-50 border-purple-200 text-purple-900' 
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    <Info className="w-4 h-4 shrink-0" />
+                    <span>
+                      Kategori Terpilih: <strong>{getConclusionLabel(conclusionCategory)}</strong> —{' '}
+                      {requiresCapa 
+                        ? 'Sistem akan menerbitkan Kode Unik CAPA & mengirimkan pesan WhatsApp resmi berisi tautan portal pengisian CAPA ke sarana.' 
+                        : 'Sistem hanya mengirimkan naskah dinas SRIKANDI (MK) tanpa permintaan mengirimkan CAPA.'}
+                    </span>
+                  </div>
+                  <span className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase shrink-0 ${
+                    requiresCapa ? 'bg-purple-200 text-purple-900' : 'bg-emerald-200 text-emerald-900'
+                  }`}>
+                    {requiresCapa ? 'Wajib CAPA' : 'Closed / MK'}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* PARAMETERS SECTION 5: DAFTAR TEMUAN PER KLAUSUL */}

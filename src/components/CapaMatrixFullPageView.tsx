@@ -53,6 +53,7 @@ import { getCommodityMatrixConfig, CommodityMatrixColumn } from '../utils/commod
 import { createAutomaticNotifications, getNotificationPreferences } from '../utils/notificationService';
 import { CommodityMatrixTable } from './CommodityMatrixTable';
 import { SibergasSurveyForm } from './SibergasSurveyForm';
+import { EvidenceFilePreviewModal } from './EvidenceFilePreviewModal';
 import { calculateRemainingDays, formatIndonesianDate, getCategoryBadge, getStatusBadgeConfig } from '../utils/date';
 import { generateCommodityMatrixAttachmentPDF, generateSrikandiCoverLetterPDF } from '../utils/pdfReportGenerator';
 import { sendCapaSubmittedNotification } from '../utils/whatsappGateway';
@@ -132,6 +133,7 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
   const [showGdriveHelpPopover, setShowGdriveHelpPopover] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
+  const [previewEvidenceFile, setPreviewEvidenceFile] = useState<EvidenceFile | null>(null);
 
   // Submission success popup modal state
   const [localSubmitted, setLocalSubmitted] = useState(false);
@@ -280,37 +282,55 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
 
     const fileName = file.name;
     const fileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-    const fileType = file.type || 'application/octet-stream';
-    // Clear input value immediately to prevent double fire or stale cache
+    const fileExt = fileName.split('.').pop()?.toLowerCase() || '';
+    const fileType = file.type || (fileExt === 'pdf' ? 'application/pdf' : 'application/octet-stream');
     e.target.value = '';
 
-    const newEvidence: EvidenceFile = {
-      id: `EV-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${targetIndex}`,
-      name: fileName,
-      size: fileSize,
-      type: fileType,
-      uploadedAt: new Date().toISOString(),
-      category: newFileCategory,
+    let categoryToUse = newFileCategory;
+    if (fileExt === 'pdf' && newFileCategory === 'Foto Bukti') {
+      categoryToUse = 'SOP Terkoreksi';
+    } else if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileExt) && newFileCategory === 'SOP Terkoreksi') {
+      categoryToUse = 'Foto Bukti';
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const fileDataUrl = (event.target?.result as string) || '';
+
+      const newEvidence: EvidenceFile = {
+        id: `EV-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${targetIndex}`,
+        name: fileName,
+        size: fileSize,
+        type: fileType,
+        url: fileDataUrl,
+        uploadedAt: new Date().toISOString(),
+        category: categoryToUse,
+      };
+
+      setFindingsData((prev) =>
+        prev.map((item, idx) => {
+          if (idx !== targetIndex) return item;
+          const existingFiles = (item.capa?.evidenceFiles || []).filter(
+            (f) => f.name.toLowerCase() !== fileName.toLowerCase() && f.id !== newEvidence.id
+          );
+          return {
+            ...item,
+            capa: {
+              ...item.capa,
+              evidenceFiles: [...existingFiles, newEvidence],
+            },
+          };
+        })
+      );
+
+      showAutoSaveToast(`Berkas "${fileName}" berhasil diunggah.`);
     };
 
-    setFindingsData((prev) =>
-      prev.map((item, idx) => {
-        if (idx !== targetIndex) return item;
-        // Prevent duplicate upload with same name or ID
-        const existingFiles = (item.capa?.evidenceFiles || []).filter(
-          (f) => f.name.toLowerCase() !== fileName.toLowerCase() && f.id !== newEvidence.id
-        );
-        return {
-          ...item,
-          capa: {
-            ...item.capa,
-            evidenceFiles: [...existingFiles, newEvidence],
-          },
-        };
-      })
-    );
+    reader.onerror = () => {
+      showAutoSaveToast(`Gagal membaca berkas "${fileName}".`);
+    };
 
-    showAutoSaveToast(`Berkas "${fileName}" berhasil diunggah.`);
+    reader.readAsDataURL(file);
   };
 
   const handleRemoveEvidence = (targetIndex: number, fileId: string) => {
@@ -454,6 +474,11 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
     };
 
     onUpdateInspection(updated);
+    if (inspection.requiresCapa === false) {
+      showAutoSaveToast('Survei integritas SIBERGAS berhasil disimpan! Terima kasih atas partisipasi Anda.');
+      onClose();
+      return;
+    }
     setActiveStep('CAPA');
     showAutoSaveToast('Survei integritas SIBERGAS berhasil disimpan! Formulir matriks CAPA telah terbuka.');
   };
@@ -604,131 +629,116 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
         </div>
       )}
 
-      {/* TOP APP BAR (FULL WIDTH, BPOM OFFICIAL NAVY & GREEN HEADER!) */}
-      <header className="sticky top-0 z-40 bpom-header-navy text-white shadow-xl shrink-0 print:hidden">
-        <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
+      {/* SLIM, DYNAMIC & COMPACT APP BAR (ZERO WASTED VERTICAL SPACE) */}
+      <header className="sticky top-0 z-40 bpom-header-navy text-white shadow-md shrink-0 print:hidden">
+        <div className="w-full px-3 sm:px-5 lg:px-6 py-2 flex items-center justify-between gap-2.5 flex-nowrap">
           
-          {/* Left: Back button & Title identification */}
-          <div className="flex items-center justify-between sm:justify-start gap-2.5 sm:gap-3.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={onBack}
-                className="p-2 text-[#1e3a5f] bg-white/15 hover:bg-white/25 rounded-xl border border-white/25 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold shrink-0"
-                title="Kembali ke Halaman Sebelumnya"
-              >
-                <ArrowLeft className="w-4 h-4 text-[#86efac]" />
-                <span className="hidden xs:inline">Kembali</span>
-              </button>
+          {/* Left: Back button & Compact Title Identification */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-2.5 py-1.5 text-white bg-white/10 hover:bg-white/20 rounded-xl border border-white/20 transition-all cursor-pointer flex items-center gap-1.5 text-xs font-bold shrink-0 shadow-xs active:scale-95"
+              title="Kembali ke Halaman Sebelumnya"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#86efac]" />
+              <span className="hidden sm:inline">Kembali</span>
+            </button>
 
-              <div className="h-6 w-px bg-white/20 hidden sm:block"></div>
+            <div className="h-5 w-px bg-white/20 hidden sm:block shrink-0" />
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                  <span className="text-[11px] sm:text-xs font-mono font-bold px-2 py-0.5 rounded-lg bg-[#2e856e] text-white border border-white/20 shrink-0 shadow-xs">
-                    {inspection.capaCode}
-                  </span>
-                  <span className="text-xs font-extrabold text-[#1e3a5f] truncate max-w-[170px] sm:max-w-none">
-                    {inspection.facility.name}
-                  </span>
-                  <span className="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-white/15 text-[#1e3a5f] border border-white/25 font-semibold hidden md:inline-block">
-                    {matrixConfig.codeStandard}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#1e3a5f]/80 mt-0.5 hidden sm:flex items-center gap-2 truncate">
-                  <span>{matrixConfig.title}</span>
-                  <span>•</span>
-                  <span>PIC: {inspection.facility.picName} ({inspection.facility.picPhone})</span>
-                </p>
+            <div className="min-w-0 truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap truncate">
+                <span className="text-[10px] sm:text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-[#2e856e] text-white border border-white/20 shrink-0 shadow-xs">
+                  {inspection.capaCode}
+                </span>
+                <span className="text-xs sm:text-sm font-extrabold text-white truncate drop-shadow-xs" title={inspection.facility.name}>
+                  {inspection.facility.name}
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/15 text-emerald-200 border border-white/20 font-semibold hidden xl:inline-block shrink-0">
+                  {matrixConfig.codeStandard}
+                </span>
               </div>
-            </div>
-
-            {/* Mobile SLA Pill */}
-            <div className={`sm:hidden px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 shrink-0 ${
-              sla.isOverdue 
-                ? 'bg-red-600/90 text-white border-red-300/40' 
-                : 'bg-amber-500/90 text-slate-950 border-amber-300/40'
-            }`}>
-              <Clock className="w-3 h-3" />
-              <span>{sla.text}</span>
+              <p className="text-[10px] text-emerald-100/80 hidden lg:flex items-center gap-2 truncate mt-0.5">
+                <span className="truncate">{matrixConfig.title}</span>
+                <span>•</span>
+                <span className="shrink-0 font-medium">PIC: {inspection.facility.picName} ({inspection.facility.picPhone})</span>
+              </p>
             </div>
           </div>
 
-          {/* Right: Actions, SLA, and Submit (Desktop & Tablet >= sm) */}
-          <div className="hidden sm:flex items-center gap-2.5 flex-wrap">
+          {/* Right: Actions Bar in STRICTLY Single Horizontal Row (Never Stacks) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
             
-            {/* SLA Badge */}
-            <div className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${
-              sla.isOverdue 
-                ? 'bg-red-600/90 text-white border-red-300/40' 
-                : 'bg-amber-400/20 text-amber-800 border-amber-300/40'
-            }`}>
-              <Clock className="w-3.5 h-3.5" />
-              <span>{sla.text}</span>
+            {/* SLA Badge (Compact Responsive Pill) */}
+            <div className={`px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 ${
+              inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED'
+                ? 'bg-emerald-500/25 text-emerald-100 border-emerald-400/40'
+                : sla.isOverdue 
+                ? 'bg-rose-500/30 text-rose-100 border-rose-400/50' 
+                : 'bg-amber-500/25 text-amber-100 border-amber-400/40'
+            }`} title={sla.text}>
+              <Clock className="w-3 h-3 shrink-0" />
+              <span className="hidden xs:inline">
+                {inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED' ? 'Selesai (Closed)' : sla.text}
+              </span>
             </div>
 
-            {/* Save Draft */}
+            {/* Save Draft Button */}
             {!isReadOnlyForOfficer && activeStep === 'CAPA' && (
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-[#1e3a5f] rounded-xl text-xs font-bold border border-white/25 transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0 active:scale-95"
+                title="Simpan Draf Isian CAPA Sementara"
               >
                 <Save className="w-3.5 h-3.5 text-[#86efac]" />
-                <span>Simpan Draf</span>
+                <span className="hidden md:inline">Simpan Draf</span>
               </button>
             )}
 
-            {/* Download PDF Matriks */}
+            {/* Download Word Document */}
             <button
               type="button"
               onClick={handleDownloadPdfAttachment}
               disabled={isDownloadingMatrix}
-              className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-[#1e3a5f] rounded-xl text-xs font-bold border border-white/25 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Unduh Dokumen Lampiran Matriks CAPA Resmi"
+              className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs shrink-0 active:scale-95"
+              title="Unduh Dokumen Lampiran Matriks CAPA Format Word (.doc)"
             >
               <Download className="w-3.5 h-3.5 text-sky-300" />
-              <span>{isDownloadingMatrix ? 'Memproses PDF...' : 'Unduh PDF Matriks'}</span>
+              <span className="hidden lg:inline">{isDownloadingMatrix ? 'Memproses...' : 'Unduh Word'}</span>
             </button>
 
-            {/* Print Official Document */}
+            {/* Print Button */}
             <button
               type="button"
               onClick={handlePrint}
-              className="p-2 bg-white/15 hover:bg-white/25 text-[#1e3a5f] rounded-xl border border-white/25 transition-colors cursor-pointer"
-              title="Cetak Dokumen Resmi"
+              className="p-1 sm:p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/20 transition-colors cursor-pointer shadow-xs shrink-0"
+              title="Cetak Dokumen Matriks Resmi"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
             </button>
 
-            {/* Submit / Status CAPA Button */}
+            {/* Main Submit Action */}
             {!isReadOnlyForOfficer && activeStep === 'CAPA' && (
               isAlreadySubmitted ? (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="px-3.5 py-1.5 bg-[#2e856e] border border-white/30 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm">
-                    <CheckCircle2 className="w-4 h-4 text-[#1e3a5f] shrink-0" />
-                    <div className="text-left">
-                      <span className="font-extrabold text-[#1e3a5f] block leading-tight">
-                        {inspection.status === 'TERVALIDASI' || inspection.status === 'SELESAI_CLOSED'
-                          ? 'CAPA Telah Tervalidasi Balai'
-                          : 'CAPA Telah Terkirim ke Balai'}
-                      </span>
-                      <span className="text-[10px] text-[#1e3a5f]/90 font-medium block">
-                        {inspection.status === 'TERVALIDASI' || inspection.status === 'SELESAI_CLOSED'
-                          ? 'Selesai (Closed)'
-                          : 'Status: EVALUASI_PETUGAS'}
-                      </span>
-                    </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="px-2.5 py-1 bg-[#2e856e] border border-white/30 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                    <span className="hidden sm:inline">
+                      {inspection.status === 'TERVALIDASI' || inspection.status === 'SELESAI_CLOSED'
+                        ? 'CAPA Selesai (Closed)'
+                        : 'Terkirim ke Balai'}
+                    </span>
                   </div>
-
                   <button
                     type="button"
                     onClick={() => setShowSubmissionSuccessModal(true)}
-                    className="px-3 py-2 bg-white text-[#243b55] hover:bg-slate-100 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    title="Lihat tanda terima resmi dan status notifikasi penyerahan CAPA"
+                    className="px-2.5 py-1 bg-white text-[#243b55] hover:bg-slate-100 rounded-lg text-xs font-extrabold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
+                    title="Lihat tanda terima resmi"
                   >
-                    <Check className="w-3.5 h-3.5 text-[#2e856e]" />
-                    <span>Bukti Penyerahan</span>
+                    <Check className="w-3 h-3 text-[#2e856e]" />
+                    <span className="hidden sm:inline">Bukti</span>
                   </button>
                 </div>
               ) : isNeedsRevision ? (
@@ -736,20 +746,22 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                   type="button"
                   onClick={handleFinalSubmit}
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 rounded-lg text-xs font-black shadow-md shadow-amber-500/20 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 active:scale-95"
+                  title="Kirim dokumen hasil perbaikan revisi ke Balai"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Mengirimkan...' : 'Kirim Perbaikan CAPA ke Balai (Revisi)'}</span>
+                  <span>{isSubmitting ? 'Mengirim...' : 'Kirim Revisi CAPA'}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleFinalSubmit}
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-[#2e856e] hover:bg-[#256d5a] text-white border border-white/25 rounded-xl text-xs font-extrabold shadow-lg shadow-[#2e856e]/30 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="px-3 py-1.5 bg-[#2e856e] hover:bg-[#256d5a] text-white border border-white/25 rounded-lg text-xs font-extrabold shadow-md shadow-[#2e8b75]/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 active:scale-95"
+                  title="Kirim dokumen CAPA ke Balai"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Mengirimkan...' : 'Kirim CAPA ke Balai'}</span>
+                  <span>{isSubmitting ? 'Mengirim...' : 'Kirim CAPA'}</span>
                 </button>
               )
             )}
@@ -757,69 +769,55 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
 
         </div>
 
-        {/* SUBHEADER: STEPPER (Hanya jika survei belum selesai) ATAU TABS VIEW CAPA (jika survei sudah selesai) */}
-        <div className="bg-[#243b55]/90 border-t border-white/15 px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4 overflow-x-auto no-scrollbar">
+        {/* SLIM SUBHEADER (~34px HEIGHT): STEPPER ATAU VIEW SELECTORS */}
+        <div className="bg-[#172d4c]/95 backdrop-blur-xs border-t border-white/10 px-3 sm:px-5 lg:px-6 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shadow-inner text-xs">
           
           {!surveyData?.completed ? (
             /* Jika belum isi survei: Tampilkan alur prasyarat survei */
-            <div className="flex items-center gap-2 sm:gap-3 text-xs whitespace-nowrap">
-              <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl font-bold bg-amber-400/20 text-amber-800 border border-amber-300/40 shadow-xs">
-                <div className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-bold">
-                  1
-                </div>
-                <span>Langkah 1: Survei Integritas (SIBERGAS)</span>
-                <span className="text-[10px] bg-amber-400/30 text-[#1e3a5f] px-1.5 py-0.5 rounded font-bold hidden sm:inline">
-                  Wajib Diisi Dahulu
-                </span>
+            <div className="flex items-center gap-2 text-xs whitespace-nowrap">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold bg-amber-400 text-slate-950 border border-amber-300 shadow-xs">
+                <span className="w-4 h-4 rounded-full bg-slate-950 text-amber-300 flex items-center justify-center text-[10px] font-black">1</span>
+                <span>Survei Integritas (SIBERGAS)</span>
               </div>
-
-              <ChevronRight className="w-4 h-4 text-[#1e3a5f]/50 shrink-0" />
-
-              <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl font-bold bg-white/10 text-[#1e3a5f]/60 border border-white/15">
-                <div className="w-5 h-5 rounded-full bg-white/20 text-[#1e3a5f] flex items-center justify-center text-[10px] font-bold">
-                  2
-                </div>
-                <span>Langkah 2: Matriks CAPA (Terkunci)</span>
+              <ChevronRight className="w-3.5 h-3.5 text-white/50 shrink-0" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold bg-white/10 text-white/70 border border-white/15">
+                <span className="w-4 h-4 rounded-full bg-white/20 text-white flex items-center justify-center text-[10px] font-bold">2</span>
+                <span>Matriks CAPA (Terkunci)</span>
               </div>
             </div>
           ) : (
-            /* Jika survei SUDAH diisi: Tab survei dihilangkan sepenuhnya agar tidak membingungkan sarana */
-            <div className="hidden md:flex items-center gap-2 sm:gap-3 text-xs shrink-0">
-              <div className="flex items-center gap-2 text-[#1e3a5f]">
-                <div className="w-6 h-6 rounded-lg bg-[#2e856e] text-white flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <span className="font-extrabold text-[#1e3a5f] text-xs block leading-tight">
-                    Pengisian Formulir Dokumen CAPA
-                  </span>
-                  <span className="text-[10px] text-[#86efac] font-semibold block">
-                    Zona Integritas WBK / WBBM • SIBERGAS Terverifikasi ✓
-                  </span>
-                </div>
+            <div className="flex items-center gap-2 text-white shrink-0">
+              <div className="w-5 h-5 rounded-md bg-[#2e856e] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <CheckCircle2 className="w-3 h-3" />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-white text-xs">
+                  Pengisian Formulir CAPA
+                </span>
+                <span className="text-[10px] text-[#86efac] font-semibold hidden sm:inline">
+                  • SIBERGAS Terverifikasi ✓
+                </span>
               </div>
             </div>
           )}
 
           {/* View mode switchers (Tampil saat di langkah CAPA / survei sudah selesai) */}
           {(surveyData?.completed || activeStep === 'CAPA') && (
-            <div className="bg-white/10 p-1 rounded-xl flex items-center gap-1 border border-white/20 text-xs font-semibold shrink-0">
+            <div className="bg-white/10 p-0.5 rounded-lg flex items-center gap-0.5 border border-white/15 text-[11px] font-semibold shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('WIDE_MATRIX')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   viewMode === 'WIDE_MATRIX'
-                    ? 'bg-[#2e856e] text-white font-extrabold shadow-xs'
-                    : 'text-white/80 hover:text-[#1e3a5f]'
+                    ? 'bg-[#2e856e] text-white font-bold shadow-xs'
+                    : 'text-white/80 hover:text-white hover:bg-white/10'
                 }`}
                 title="Daftar Butir Temuan dan Status Pengisian CAPA"
               >
-                <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                <ListChecks className="w-3 h-3 shrink-0" />
                 <span>Daftar Temuan</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono font-bold ${
-                  isAllFindingsCompleted
-                    ? 'bg-white/25 text-white'
-                    : 'bg-black/25 text-white'
+                <span className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
+                  isAllFindingsCompleted ? 'bg-white/25 text-white' : 'bg-black/25 text-white'
                 }`}>
                   {completedFindingsCount}/{findingsData.length}
                 </span>
@@ -828,24 +826,24 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('GUIDED_FORM')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   viewMode === 'GUIDED_FORM'
-                    ? 'bg-[#2e856e] text-white font-extrabold shadow-xs'
-                    : 'text-white/80 hover:text-[#1e3a5f]'
+                    ? 'bg-[#2e856e] text-white font-bold shadow-xs'
+                    : 'text-white/80 hover:text-white hover:bg-white/10'
                 }`}
                 title="Formulir Pengisian Terpadu per Butir Temuan"
               >
-                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <Edit3 className="w-3 h-3 shrink-0" />
                 <span>Form (#{activeFindingIndex + 1})</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setViewMode('DOCUMENT_PREVIEW')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   viewMode === 'DOCUMENT_PREVIEW'
-                    ? 'bg-[#2e856e] text-white font-extrabold shadow-xs'
-                    : 'text-white/80 hover:text-[#1e3a5f]'
+                    ? 'bg-[#2e856e] text-white font-bold shadow-xs'
+                    : 'text-white/80 hover:text-white hover:bg-white/10'
                 }`}
                 title="Preview Dokumen Resmi Srikandi Siap Cetak"
               >
@@ -1640,19 +1638,19 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                                   setShowGdriveHelpPopover(true);
                                 }
                               }}
-                              className={`px-3 py-2 bg-[#e8f1fb] border rounded-xl text-xs text-white focus:outline-none transition-all ${
+                              className={`px-3.5 py-2.5 bg-white dark:bg-slate-800 border-2 rounded-xl text-xs font-black text-slate-900 dark:text-white focus:outline-none transition-all shadow-xs cursor-pointer ${
                                 newFileCategory === 'Link Google Drive'
-                                  ? 'border-blue-500 bg-blue-50 text-blue-800 ring-1 ring-blue-500/40'
-                                  : 'border-blue-200 focus:border-emerald-500'
+                                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-950 dark:text-sky-300 ring-2 ring-blue-500/30'
+                                  : 'border-slate-300 dark:border-slate-600 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20'
                               }`}
                               title="Pilih jenis bukti dukung atau repositori cloud"
                             >
-                              <option value="Foto Bukti">Foto Bukti Fisik</option>
-                              <option value="SOP Terkoreksi">SOP Terkoreksi & TTE</option>
-                              <option value="Logbook Kalibrasi">Logbook / Kalibrasi</option>
-                              <option value="Sertifikat Pelatihan">Sertifikat Pelatihan</option>
-                              <option value="Link Google Drive">Link Google Drive (Repositori Cloud)</option>
-                              <option value="Dokumen Lainnya">Dokumen Pendukung Lainnya</option>
+                              <option value="Foto Bukti" className="text-slate-900 bg-white font-bold py-1">Foto Bukti Fisik</option>
+                              <option value="SOP Terkoreksi" className="text-slate-900 bg-white font-bold py-1">SOP Terkoreksi & TTE</option>
+                              <option value="Logbook Kalibrasi" className="text-slate-900 bg-white font-bold py-1">Logbook / Kalibrasi</option>
+                              <option value="Sertifikat Pelatihan" className="text-slate-900 bg-white font-bold py-1">Sertifikat Pelatihan</option>
+                              <option value="Link Google Drive" className="text-blue-950 bg-blue-50 font-black py-1">Link Google Drive (Repositori Cloud)</option>
+                              <option value="Dokumen Lainnya" className="text-slate-900 bg-white font-bold py-1">Dokumen Pendukung Lainnya</option>
                             </select>
 
                             {/* Tombol Info / Bantuan Ikon */}
@@ -1745,7 +1743,7 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                               value={newFileName}
                               onChange={(e) => setNewFileName(e.target.value)}
                               placeholder="Nama berkas bukti (contoh: Foto_Suhu_Chiller_Terkalibrasi.jpg)"
-                              className="flex-1 px-3.5 py-2 bg-[#e8f1fb] border border-blue-200 rounded-xl text-xs text-[#1e3a5f] focus:outline-none focus:border-emerald-500"
+                              className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-600 shadow-xs"
                             />
                           )}
 
@@ -1879,24 +1877,26 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                       return (
                         <div
                           key={`${file.id || 'ev'}-${fileIdx}`}
-                          className={`p-3 rounded-xl flex items-center justify-between gap-2.5 text-xs border transition-all ${
+                          onClick={() => setPreviewEvidenceFile(file)}
+                          className={`p-3 rounded-xl flex items-center justify-between gap-2.5 text-xs border transition-all cursor-pointer group/card ${
                             isDriveItem
-                              ? 'bg-blue-50 border-blue-500/40 hover:border-blue-400/60'
-                              : 'bg-white border-blue-200/80 hover:border-blue-200'
+                              ? 'bg-blue-50/80 border-blue-400/50 hover:border-blue-500 hover:bg-blue-50 hover:shadow-sm'
+                              : 'bg-white border-blue-200/80 hover:border-emerald-400 hover:bg-emerald-50/20 hover:shadow-sm'
                           }`}
+                          title="Klik untuk melihat dan mempratinjau isi berkas ini"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {isDriveItem ? (
-                              <div className="w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/40 flex items-center justify-center shrink-0">
-                                <ExternalLink className="w-3.5 h-3.5" />
+                              <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-600 border border-blue-500/40 flex items-center justify-center shrink-0 group-hover/card:scale-105 transition-transform">
+                                <ExternalLink className="w-4 h-4" />
                               </div>
                             ) : (
-                              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                                <FileText className="w-3.5 h-3.5" />
+                              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 flex items-center justify-center shrink-0 group-hover/card:scale-105 transition-transform">
+                                <FileText className="w-4 h-4" />
                               </div>
                             )}
                             <div className="min-w-0">
-                              <span className="font-semibold text-[#1e3a5f] truncate block">
+                              <span className="font-semibold text-[#1e3a5f] group-hover/card:text-blue-700 truncate block">
                                 {file.name}
                               </span>
                               <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
@@ -1907,29 +1907,50 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                                 <span className="text-[10px] text-slate-600 font-mono">
                                   {file.size}
                                 </span>
+                                <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200/60 ml-1">
+                                  <Eye className="w-2.5 h-2.5" />
+                                  <span>Lihat File</span>
+                                </span>
                                 {linkHref && (
                                   <a
                                     href={linkHref}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
                                     className="text-[10px] text-sky-700 hover:text-sky-800 underline font-semibold flex items-center gap-0.5 ml-1"
                                   >
-                                    Buka Drive ↗
+                                    Drive ↗
                                   </a>
                                 )}
                               </div>
                             </div>
                           </div>
-                          {!isReadOnlyForOfficer && (
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleRemoveEvidence(activeFindingIndex, file.id)}
-                              className="p-1.5 text-slate-500 hover:text-red-700 rounded-lg hover:bg-[#e8f1fb] transition-colors cursor-pointer shrink-0"
-                              title="Hapus berkas"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewEvidenceFile(file);
+                              }}
+                              className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                              title="Buka Pratinjau Berkas"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Eye className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                            {!isReadOnlyForOfficer && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemoveEvidence(activeFindingIndex, file.id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                                title="Hapus berkas"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -2157,7 +2178,7 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md disabled:opacity-50"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Unduh PDF Matriks</span>
+                      <span>Unduh Word Matriks</span>
                     </button>
                   </div>
                 </div>
@@ -2294,7 +2315,7 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
                 className="px-3.5 py-2 bg-[#e8f1fb] hover:bg-[#d0e2f5] text-[#1e3a5f] rounded-xl text-xs font-semibold border border-blue-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5 text-sky-700" />
-                <span>Unduh PDF Matriks</span>
+                <span>Unduh Word Matriks</span>
               </button>
 
               <div className="flex items-center gap-2">
@@ -2340,7 +2361,7 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
             className="px-3 py-2.5 bg-white hover:bg-[#e8f1fb] text-[#1e3a5f] rounded-xl text-xs font-bold border border-blue-200 flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5 text-sky-700" />
-            <span>PDF</span>
+            <span>Word</span>
           </button>
 
           {!isReadOnlyForOfficer && (
@@ -2368,6 +2389,33 @@ export const CapaMatrixFullPageView: React.FC<CapaMatrixFullPageViewProps> = ({
         </div>
       )}
 
+      {/* Modal Pratinjau Dokumen & Foto Bukti CAPA (Sarana, Petugas, Admin) */}
+      <EvidenceFilePreviewModal
+        isOpen={Boolean(previewEvidenceFile)}
+        onClose={() => setPreviewEvidenceFile(null)}
+        file={previewEvidenceFile}
+        facilityName={inspection.facility.name}
+        capaCode={inspection.capaCode}
+        findingClause={currentFinding?.clause}
+        findingDescription={currentFinding?.description}
+        onUpdateFile={(updatedFile) => {
+          setPreviewEvidenceFile(updatedFile);
+          setFindingsData((prev) =>
+            prev.map((item, idx) => {
+              if (idx !== activeFindingIndex) return item;
+              return {
+                ...item,
+                capa: {
+                  ...item.capa,
+                  evidenceFiles: (item.capa?.evidenceFiles || []).map((f) =>
+                    f.id === updatedFile.id ? updatedFile : f
+                  ),
+                },
+              };
+            })
+          );
+        }}
+      />
     </div>
   );
 };

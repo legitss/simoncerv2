@@ -11,7 +11,8 @@ import {
   saveInspections, 
   resetInspectionsToDefault, 
   createNotification, 
-  createAuditLog 
+  createAuditLog, 
+syncFromBackendStore 
 } from './utils/storage';
 import { getCurrentUser, setCurrentUser as persistCurrentUser, DEFAULT_ACCOUNTS, syncAllAccountsAndOfficers } from './utils/auth';
 import { Navbar } from './components/Navbar';
@@ -32,6 +33,7 @@ import { NotificationPreviewModal } from './components/NotificationPreviewModal'
 import { NotificationSettingsModal } from './components/NotificationSettingsModal';
 import { InspectionDetailModal } from './components/InspectionDetailModal';
 import { NewInspectionModal } from './components/NewInspectionModal';
+import { FollowUpDraftWorkspace } from './components/FollowUpDraftWorkspace';
 import { PrintReportView } from './components/PrintReportView';
 import { OfficerDirectoryModal } from './components/OfficerDirectoryModal';
 import { WhatsAppGatewaySettingsModal } from './components/WhatsAppGatewaySettingsModal';
@@ -58,7 +60,6 @@ import {
   Send, 
   FileCheck2, 
   Search,
-  ExternalLink,
   FileText,
   Home,
   LayoutDashboard,
@@ -115,6 +116,17 @@ export default function App() {
             return true;
           }
         }
+        // 4. Check teamMembers (Anggota Tim Evaluator Pendamping)
+        if (ins.teamMembers && ins.teamMembers.length > 0) {
+          if (ins.teamMembers.some((member) => {
+            if (currentUserId && member.id === currentUserId) return true;
+            if (currentUserNip && member.nip && member.nip.trim() === currentUserNip) return true;
+            const mName = (member.name || '').toLowerCase();
+            return mName.includes(currentUserName) || currentUserName.includes(mName);
+          })) {
+            return true;
+          }
+        }
         return false;
       });
     }
@@ -154,6 +166,7 @@ export default function App() {
 
   // Dedicated Full-Page CAPA Matrix & Survey View (NOT a popup modal!)
   const [fullPageMatrixInspection, setFullPageMatrixInspection] = useState<InspectionSession | null>(null);
+  const [isFollowUpDraftOpen, setIsFollowUpDraftOpen] = useState(false);
 
   // Navigation view mode: 'HOME' (Beranda) | 'DASHBOARD' (Visual Dashboard Temuan) | 'DOCUMENTS' (Manajemen Dokumen) | 'INSPECTIONS' (Daftar Sesi CAPA) | 'SIBERGAS_TABLE' (Survei SIBERGAS)
   const [activeHomeTab, setActiveHomeTab] = useState<'HOME' | 'DASHBOARD' | 'DOCUMENTS' | 'INSPECTIONS' | 'SIBERGAS_TABLE' | 'SHEET_REKAP'>('HOME');
@@ -227,6 +240,8 @@ export default function App() {
   };
 
   const handleOpenSuperAdminSettings = (tab: SuperAdminTab = 'NOTIFIKASI') => {
+    // Pengaturan terpadu hanya dapat dibuka oleh role ADMIN
+    if (currentRole !== 'ADMIN') return;
     setSuperAdminInitialTab(tab);
     setIsSuperAdminSettingsOpen(true);
   };
@@ -246,13 +261,35 @@ export default function App() {
     const data = loadInspections();
     setInspections(data);
 
+    // Sync from server store if available
+    syncFromBackendStore().then((serverData) => {
+      if (serverData && serverData.length > 0) {
+        setInspections(serverData);
+      }
+    });
+
     // If scanned via QR Code with ?track=... or ?code=...
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const trackCode = urlParams.get('track') || urlParams.get('code');
+      const isDirectSurvey = urlParams.get('survey') === 'true' || urlParams.get('survey') === '1';
+
       if (trackCode) {
-        setTrackingInitialCode(trackCode);
-        setIsTrackingModalOpen(true);
+        const found = data.find(
+          (i) => i.capaCode.toLowerCase() === trackCode.toLowerCase() ||
+                 i.srikandiLetter.letterNo.toLowerCase().includes(trackCode.toLowerCase())
+        );
+
+        if (isDirectSurvey && found) {
+          setSelectedInspection(found);
+          setIsSibergasSurveyFirstTime(false);
+          setIsSibergasSurveyReadOnly(Boolean(found.sibergasSurvey?.completed));
+          setIsSibergasSurveyModalOpen(true);
+        } else {
+          setTrackingInitialCode(trackCode);
+          setIsTrackingModalOpen(true);
+        }
+
         // Clean URL query without page reload
         window.history.replaceState({}, document.title, window.location.pathname);
       }
@@ -331,6 +368,36 @@ export default function App() {
       'Pemeriksaan Berhasil Diterbitkan!',
       `Surat SRIKANDI TTE ${created.srikandiLetter.letterNo} dan Kode CAPA ${created.capaCode} terbit.`
     );
+  };
+
+  const handleDeleteInspection = (id: string) => {
+    if (currentRole !== 'ADMIN') {
+      showToast('Akses Ditolak', 'Hanya Admin yang berhak menghapus sesi pemeriksaan CAPA.', 'warning');
+      return;
+    }
+    const target = inspections.find((i) => i.id === id);
+    const nextList = inspections.filter((i) => i.id !== id);
+    setInspections(nextList);
+    saveInspections(nextList);
+    if (selectedInspection?.id === id) {
+      setSelectedInspection(null);
+    }
+    showToast(
+      'Sesi CAPA Dihapus',
+      `Sesi ${target?.capaCode || id} (${target?.facility?.name || 'Sarana'}) telah berhasil dihapus.`,
+      'info'
+    );
+  };
+
+  const handleClearAllInspections = () => {
+    if (currentRole !== 'ADMIN') {
+      showToast('Akses Ditolak', 'Hanya Admin yang berhak mengosongkan seluruh sesi pemeriksaan CAPA.', 'warning');
+      return;
+    }
+    setInspections([]);
+    saveInspections([]);
+    setSelectedInspection(null);
+    showToast('Semua Sesi Dikosongkan', 'Seluruh data sesi pemeriksaan CAPA telah berhasil dibersihkan.', 'info');
   };
 
   const handleResetData = () => {
@@ -522,13 +589,21 @@ export default function App() {
     setIsSibergasSurveyModalOpen(false);
 
     if (isSibergasSurveyFirstTime) {
-      showToast(
-        'Survei SIBERGAS Berhasil Disimpan!',
-        'Terima kasih telah mengisi survei integritas. Sekarang Anda dapat mengisi formulir & berkas CAPA.',
-        'success'
-      );
-      // Open SubmitCapaModal immediately!
-      setIsSubmitCapaModalOpen(true);
+      if (selectedInspection.requiresCapa !== false) {
+        showToast(
+          'Survei SIBERGAS Berhasil Disimpan!',
+          'Terima kasih telah mengisi survei integritas. Sekarang Anda dapat mengisi formulir & berkas CAPA.',
+          'success'
+        );
+        // Open SubmitCapaModal immediately!
+        setIsSubmitCapaModalOpen(true);
+      } else {
+        showToast(
+          'Survei SIBERGAS Berhasil Disimpan!',
+          'Terima kasih atas partisipasi Anda dalam survei integritas Zona Integritas (WBK/WBBM) BBPOM di Semarang.',
+          'success'
+        );
+      }
     } else {
       showToast('Survei SIBERGAS Diperbarui', 'Data kuesioner integritas berhasil diperbarui.', 'success');
     }
@@ -699,6 +774,7 @@ export default function App() {
                 setIsTrackingModalOpen(true);
               }}
               onOpenNewInspection={() => setIsNewInspectionModalOpen(true)}
+              onOpenFollowUpDraft={() => setIsFollowUpDraftOpen(true)}
               onOpenOfficerDirectory={() => setIsOfficerDirectoryOpen(true)}
               onOpenNotificationSettings={() => handleOpenSuperAdminSettings('NOTIFIKASI')}
               onOpenSuperAdminSettings={handleOpenSuperAdminSettings}
@@ -749,32 +825,6 @@ export default function App() {
               activeHomeTab={activeHomeTab}
               onSelectHomeTab={setActiveHomeTab}
             />
-
-            {/* Role Context Helper Banner — BPOM Navy & Green Subbar */}
-            <div className="bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 text-xs py-2.5 px-4 sm:px-6 shrink-0 text-slate-600 dark:text-slate-300 shadow-2xs">
-              <div className={`${isWideView ? 'w-full' : 'max-w-7xl mx-auto'} flex items-center justify-between flex-wrap gap-2`}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-[#2e856e] shrink-0"></span>
-                  <span className="truncate">
-                    <strong className="text-[#243b55] dark:text-white font-bold">Otoritas Akses:</strong>{' '}
-                    {currentRole === 'SUPERVISOR' && 'Supervisor (Supervisi kepatuhan SLA 14 hari, evaluasi kinerja evaluator, & pengesahan laporan CAPA)'}
-                    {currentRole === 'ADMIN' && 'Admin Balai (Pengelolaan surat SRIKANDI TTE Kepala Balai, penugasan Petugas PIC, & akun)'}
-                    {currentRole === 'PETUGAS_EVALUATOR' && 'Petugas / Evaluator (Telaah bukti tindak lanjut CAPA sarana, catatan rekomendasi, & validasi status)'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3 text-[11px] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentRole('SARANA')}
-                    className="text-[#2e856e] hover:text-[#256d5a] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <span>Portal Publik Pelaku Usaha</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            </div>
 
             {/* Main Content Area */}
             <main className={`flex-1 w-full pt-5 sm:pt-6 pb-24 lg:pb-8 space-y-5 sm:space-y-6 transition-all duration-200 ${
@@ -1017,6 +1067,8 @@ export default function App() {
                         setSelectedInspection(ins);
                         setIsSrikandiWorkflowOpen(true);
                       }}
+                      onDeleteInspection={handleDeleteInspection}
+                      onClearAllInspections={handleClearAllInspections}
                     />
                   </div>
                 </div>
@@ -1118,6 +1170,8 @@ export default function App() {
                       setSelectedInspection(ins);
                       setIsSrikandiWorkflowOpen(true);
                     }}
+                    onDeleteInspection={handleDeleteInspection}
+                    onClearAllInspections={handleClearAllInspections}
                   />
                 </div>
               )}
@@ -1299,6 +1353,12 @@ export default function App() {
           setIsTrackingModalOpen(false);
           handleRequestSubmitCapa(ins);
         }}
+        onOpenSibergasSurvey={(ins, readOnly = false) => {
+          setSelectedInspection(ins);
+          setIsSibergasSurveyFirstTime(false);
+          setIsSibergasSurveyReadOnly(readOnly);
+          setIsSibergasSurveyModalOpen(true);
+        }}
       />
 
       {/* 2. New Inspection Modal */}
@@ -1308,9 +1368,36 @@ export default function App() {
         onCreated={handleCreateInspection}
       />
 
+      {/* 2b. Follow-Up Draft Letter & Correction/ACC Workspace (Pra-TTE) */}
+      <FollowUpDraftWorkspace
+        isOpen={isFollowUpDraftOpen}
+        onClose={() => setIsFollowUpDraftOpen(false)}
+        currentRole={currentRole}
+        currentUser={currentUser}
+        onCreateOrUpdateInspectionFromDraft={(createdOrUpdated, isNew) => {
+          const nextList = isNew
+            ? [createdOrUpdated, ...inspections]
+            : inspections.map((i) => (i.id === createdOrUpdated.id ? createdOrUpdated : i));
+          setInspections(nextList);
+          saveInspections(nextList);
+          showToast(
+            'Draf Surat Disetujui (ACC) & CAPA Terekam!',
+            `Sesi ${createdOrUpdated.capaCode} (${createdOrUpdated.facility.name}) dengan ${createdOrUpdated.findings.length} temuan telah terkunci & tercatat di Daftar Sesi CAPA.`
+          );
+        }}
+        onOpenInspectionById={(inspectionId) => {
+          const found = inspections.find((i) => i.id === inspectionId);
+          if (found) {
+            setIsFollowUpDraftOpen(false);
+            setSelectedInspection(found);
+          }
+        }}
+      />
+
       {/* 3. Detailed Inspection Dossier Modal */}
       {selectedInspection && !isSrikandiModalOpen && !isSubmitCapaModalOpen && !isEvaluationModalOpen && !isNotificationPreviewModalOpen && !isPrintReportOpen && !isSibergasSurveyModalOpen && !fullPageMatrixInspection && (
         <InspectionDetailModal
+          onDeleteInspection={handleDeleteInspection}
           isOpen={Boolean(selectedInspection)}
           onClose={() => setSelectedInspection(null)}
           inspection={selectedInspection}
@@ -1379,6 +1466,7 @@ export default function App() {
             setIsSrikandiWorkflowOpen(true);
           }}
           currentRole={currentRole}
+          currentUser={currentUser}
         />
       )}
 

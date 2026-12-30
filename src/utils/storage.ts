@@ -71,9 +71,39 @@ export function saveInspections(data: InspectionSession[]): void {
   try {
     const sanitized = data.map(sanitizeInspection);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+
+    // Asynchronously sync with SIMONCER backend store for external API readiness
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      fetch('/api/internal/sync-store', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inspections: sanitized }),
+      }).catch(() => {
+        // Silent catch: network or static preview mode fallback
+      });
+    }
   } catch (err) {
     console.error('Failed to save inspections to storage', err);
   }
+}
+
+export async function syncFromBackendStore(): Promise<InspectionSession[] | null> {
+  try {
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      const res = await fetch('/api/internal/load-store');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+          const sanitized = json.data.map(sanitizeInspection);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+          return sanitized;
+        }
+      }
+    }
+  } catch {
+    // offline
+  }
+  return null;
 }
 
 export function resetInspectionsToDefault(): InspectionSession[] {

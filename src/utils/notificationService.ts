@@ -396,7 +396,12 @@ export const createAutomaticNotifications = (
   if (triggerEvent === 'SURAT_TINDAK_LANJUT' && !prefs.triggers.newFollowUpLetter) isTriggerActive = false;
   if (triggerEvent === 'CAPA_DITERIMA' && !prefs.triggers.capaSubmissionReceived) isTriggerActive = false;
   if (triggerEvent === 'STATUS_EVALUASI_UPDATE' && !prefs.triggers.capaStatusChange) isTriggerActive = false;
-  if (triggerEvent === 'REMINDER_DEADLINE' && !prefs.triggers.deadlineReminder) isTriggerActive = false;
+  if (triggerEvent === 'REMINDER_DEADLINE') {
+    // Sesi tanpa kewajiban CAPA atau sudah closed/selesai tidak boleh menerima peringatan deadline
+    if (!prefs.triggers.deadlineReminder || inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED' || inspection.status === 'TERVALIDASI') {
+      isTriggerActive = false;
+    }
+  }
 
   if (!isTriggerActive) return [];
 

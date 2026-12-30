@@ -248,39 +248,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            {/* Display Mode: Wide View Toggle */}
-            {onToggleWideView && (
-              <button
-                type="button"
-                onClick={onToggleWideView}
-                className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-                  isWideView
-                    ? 'bg-[#2e856e] text-white border-white/30 shadow-xs'
-                    : 'bg-white/10 text-white/90 hover:text-white border-white/20 hover:bg-white/20'
-                }`}
-                title={isWideView ? 'Ganti ke Lebar Standar (Max 1280px)' : 'Perlebar Layar ke Lebar Penuh (Fluid 100%)'}
-              >
-                <Sliders className="w-3.5 h-3.5 text-white" />
-                <span className="hidden lg:inline">
-                  {isWideView ? 'Lebar 100%' : 'Lebar Penuh'}
-                </span>
-              </button>
-            )}
-
-            {/* Notifikasi Otomatis (WhatsApp & Email) */}
-            {onOpenNotificationSettings && (
-              <button
-                type="button"
-                onClick={onOpenNotificationSettings}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer relative"
-                title="Sesuaikan Pengaturan Notifikasi Otomatis (WhatsApp & Email)"
-              >
-                <Bell className="w-3.5 h-3.5 text-[#86efac]" />
-                <span className="hidden xl:inline">Notifikasi</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#86efac] animate-pulse" />
-              </button>
-            )}
-
             {/* Light / Dark Theme Toggle */}
             <button
               type="button"

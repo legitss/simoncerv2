@@ -4,7 +4,9 @@ import {
   LayoutDashboard, 
   Search, 
   AlertTriangle, 
+  AlertCircle,
   Clock, 
+  Hourglass,
   CheckCircle2, 
   ShieldCheck, 
   Building2, 
@@ -25,7 +27,9 @@ import {
   Info,
   FolderOpen,
   Eye,
-  RefreshCw
+  RefreshCw,
+  Target,
+  X
 } from 'lucide-react';
 import { getCommodityMatrixConfig } from '../utils/commodityMatrix';
 import { calculateRemainingDays, getStatusBadgeConfig } from '../utils/date';
@@ -38,7 +42,13 @@ export interface InteractiveFindingsDashboardProps {
   onOpenDocumentManager: (inspectionId?: string) => void;
 }
 
-export type FindingStatusCategory = 'ALL' | 'BARU' | 'PROSES' | 'TERVALIDASI' | 'DITUTUP';
+export interface FindingDetailWithSession {
+  finding: FindingItem;
+  session: InspectionSession;
+  statusCategory: 'OPEN' | 'IN_PROGRESS' | 'VALIDATED';
+}
+
+export type FindingStatusCategory = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'VALIDATED' | 'CLOSED' | 'BARU' | 'PROSES' | 'TERVALIDASI' | 'DITUTUP';
 
 export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboardProps> = ({
   inspections,
@@ -52,68 +62,114 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
   const [selectedCommodity, setSelectedCommodity] = useState<string>('ALL');
   const [selectedFindingCriticality, setSelectedFindingCriticality] = useState<string>('ALL');
   const [selectedInspectCode, setSelectedInspectCode] = useState<string | null>(null);
+  const [drilldownCategory, setDrilldownCategory] = useState<'OPEN' | 'IN_PROGRESS' | 'VALIDATED' | null>(null);
 
-  const stats = useMemo(() => {
-    let totalSessions = inspections.length;
-    let totalFindings = 0;
-    let findingsBaru = 0;
-    let findingsProses = 0;
-    let findingsTervalidasi = 0;
-    let findingsDitutup = 0;
-
-    let criticalCount = 0;
-    let majorCount = 0;
-    let minorCount = 0;
-
-    let totalEvidenceFiles = 0;
+  // Classify all findings across all sessions in real-time (100% synchronized with DashboardStats)
+  const classifiedFindings = useMemo(() => {
+    const open: FindingDetailWithSession[] = [];
+    const inProgress: FindingDetailWithSession[] = [];
+    const validated: FindingDetailWithSession[] = [];
 
     inspections.forEach((session) => {
-      const findings = session.findings || [];
-      totalFindings += findings.length;
+      const isSessionClosed = session.status === 'SELESAI_CLOSED' || session.status === 'TERVALIDASI';
 
-      findings.forEach((f) => {
-        const crit = (f.category || 'MAYOR').toUpperCase();
-        if (crit.includes('KRITIS') || crit.includes('CRITICAL')) criticalCount++;
-        else if (crit.includes('MAYOR') || crit.includes('MAJOR')) majorCount++;
-        else minorCount++;
+      session.findings.forEach((finding) => {
+        const isMemadai = finding.capa?.evaluationStatus === 'MEMADAI' || finding.capa?.progressStatus === 'Sudah Selesai';
 
-        totalEvidenceFiles += f.capa?.evidenceFiles?.length || 0;
-
-        if (session.status === 'SELESAI_CLOSED') {
-          findingsDitutup++;
-        } else if (session.status === 'TERVALIDASI' || f.capa?.evaluationStatus === 'MEMADAI') {
-          findingsTervalidasi++;
-        } else if (
-          session.status === 'EVALUASI_PETUGAS' || 
-          session.status === 'MASIH_EVALUASI' || 
-          session.status === 'CAPA_TERKIRIM' || 
-          session.status === 'PERLU_PERBAIKAN'
-        ) {
-          findingsProses++;
+        if (isSessionClosed || isMemadai) {
+          validated.push({ finding, session, statusCategory: 'VALIDATED' });
         } else {
-          findingsBaru++;
+          const hasSubmitted = Boolean(finding.capa?.submittedAt) || 
+            session.status === 'CAPA_TERKIRIM' || 
+            session.status === 'MASIH_EVALUASI' || 
+            session.status === 'EVALUASI_PETUGAS' ||
+            finding.capa?.progressStatus === 'Dalam Proses';
+          
+          const isRevisionNeeded = finding.capa?.evaluationStatus === 'REVISI' || 
+            finding.capa?.evaluationStatus === 'BELUM_MEMADAI' || 
+            session.status === 'PERLU_PERBAIKAN';
+
+          if (isRevisionNeeded) {
+            open.push({ finding, session, statusCategory: 'OPEN' });
+          } else if (hasSubmitted) {
+            inProgress.push({ finding, session, statusCategory: 'IN_PROGRESS' });
+          } else {
+            open.push({ finding, session, statusCategory: 'OPEN' });
+          }
         }
       });
     });
 
-    const closureRate = totalFindings > 0 ? Math.round((findingsDitutup / totalFindings) * 100) : 0;
-    const progressRate = totalFindings > 0 ? Math.round(((findingsTervalidasi + findingsDitutup) / totalFindings) * 100) : 0;
-
-    return {
-      totalSessions,
-      totalFindings,
-      findingsBaru,
-      findingsProses,
-      findingsTervalidasi,
-      findingsDitutup,
-      criticalCount,
-      majorCount,
-      minorCount,
-      totalEvidenceFiles,
-      closureRate,
-      progressRate,
-    };
+    return { open, inProgress, validated };
   }, [inspections]);
+
+  // Active drilldown findings
+  const activeDrilldownFindings = useMemo(() => {
+    if (!drilldownCategory) return [];
+    if (drilldownCategory === 'OPEN') return classifiedFindings.open;
+    if (drilldownCategory === 'IN_PROGRESS') return classifiedFindings.inProgress;
+    if (drilldownCategory === 'VALIDATED') return classifiedFindings.validated;
+    return [];
+  }, [drilldownCategory, classifiedFindings]);
+
+  // Unique facilities contributing to each finding category
+  const facilitiesWithOpenCount = useMemo(() => {
+    return new Set(classifiedFindings.open.map((f) => f.session.id)).size;
+  }, [classifiedFindings.open]);
+
+  const facilitiesWithInProgressCount = useMemo(() => {
+    return new Set(classifiedFindings.inProgress.map((f) => f.session.id)).size;
+  }, [classifiedFindings.inProgress]);
+
+  const facilitiesWithValidatedCount = useMemo(() => {
+    return new Set(classifiedFindings.validated.map((f) => f.session.id)).size;
+  }, [classifiedFindings.validated]);
+
+  // Total findings and counts
+  const totalFindings = useMemo(() => {
+    return inspections.reduce((acc, ins) => acc + (ins.findings?.length || 0), 0);
+  }, [inspections]);
+
+  const openFindingsCount = classifiedFindings.open.length;
+  const inProgressFindingsCount = classifiedFindings.inProgress.length;
+  const validatedFindingsCount = classifiedFindings.validated.length;
+
+  // Breakdown of Open Findings
+  const openKritis = classifiedFindings.open.filter((f) => f.finding.category === 'KRITIS').length;
+  const openMayor = classifiedFindings.open.filter((f) => f.finding.category === 'MAYOR').length;
+  const openMinor = classifiedFindings.open.filter((f) => f.finding.category === 'MINOR').length;
+
+  // Breakdown of In-Progress Findings
+  const inProgKritis = classifiedFindings.inProgress.filter((f) => f.finding.category === 'KRITIS').length;
+  const inProgMayor = classifiedFindings.inProgress.filter((f) => f.finding.category === 'MAYOR').length;
+  const inProgMinor = classifiedFindings.inProgress.filter((f) => f.finding.category === 'MINOR').length;
+
+  // Breakdown of Validated Findings
+  const valKritis = classifiedFindings.validated.filter((f) => f.finding.category === 'KRITIS').length;
+  const valMayor = classifiedFindings.validated.filter((f) => f.finding.category === 'MAYOR').length;
+  const valMinor = classifiedFindings.validated.filter((f) => f.finding.category === 'MINOR').length;
+
+  // Sessions metrics
+  const totalSessions = inspections.length;
+  const completedCapaCount = inspections.filter(
+    (i) => i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI'
+  ).length;
+
+  // Percentages
+  const validatedFindingsRate = totalFindings > 0 ? Math.round((validatedFindingsCount / totalFindings) * 100) : 0;
+  const inProgressFindingsRate = totalFindings > 0 ? Math.round((inProgressFindingsCount / totalFindings) * 100) : 0;
+  const openFindingsRate = totalFindings > 0 ? Math.round((openFindingsCount / totalFindings) * 100) : 0;
+  const completedCapaRate = totalSessions > 0 ? Math.round((completedCapaCount / totalSessions) * 100) : 0;
+
+  // SLA Overdue count (hanya sesi dengan kewajiban CAPA aktif)
+  const overdueCount = inspections.filter((i) => {
+    if (i.requiresCapa === false || i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
+    const sla = calculateRemainingDays(i.srikandiLetter?.deadlineDate);
+    return sla.isOverdue;
+  }).length;
+
+  const complianceRate = totalSessions > 0 ? Math.round(((totalSessions - overdueCount) / totalSessions) * 100) : 100;
+  const closureRate = completedCapaRate;
 
   const commodities = useMemo(() => {
     const set = new Set<string>();
@@ -143,19 +199,14 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
       if (!matchSearch) return false;
 
       if (selectedStatusCategory !== 'ALL') {
-        if (selectedStatusCategory === 'BARU') {
-          if (ins.status !== 'MENUNGGU_CAPA' && ins.status !== 'SURAT_TERBIT') return false;
-        } else if (selectedStatusCategory === 'PROSES') {
-          if (
-            ins.status !== 'EVALUASI_PETUGAS' && 
-            ins.status !== 'MASIH_EVALUASI' && 
-            ins.status !== 'CAPA_TERKIRIM' && 
-            ins.status !== 'PERLU_PERBAIKAN'
-          ) return false;
-        } else if (selectedStatusCategory === 'TERVALIDASI') {
-          if (ins.status !== 'TERVALIDASI') return false;
-        } else if (selectedStatusCategory === 'DITUTUP') {
-          if (ins.status !== 'SELESAI_CLOSED') return false;
+        if (selectedStatusCategory === 'OPEN' || selectedStatusCategory === 'BARU') {
+          if (!classifiedFindings.open.some((cf) => cf.session.id === ins.id)) return false;
+        } else if (selectedStatusCategory === 'IN_PROGRESS' || selectedStatusCategory === 'PROSES') {
+          if (!classifiedFindings.inProgress.some((cf) => cf.session.id === ins.id)) return false;
+        } else if (selectedStatusCategory === 'VALIDATED' || selectedStatusCategory === 'TERVALIDASI') {
+          if (!classifiedFindings.validated.some((cf) => cf.session.id === ins.id)) return false;
+        } else if (selectedStatusCategory === 'CLOSED' || selectedStatusCategory === 'DITUTUP') {
+          if (ins.status !== 'SELESAI_CLOSED' && ins.status !== 'TERVALIDASI') return false;
         }
       }
 
@@ -217,140 +268,261 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
         </div>
       </div>
 
-      {/* 4 Interactive Visual Status Cards — Soft Pastel Tinted BPOM Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Calculation Basis Helper Box */}
+      <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-600 flex items-center justify-between flex-wrap gap-2 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <Info className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>
+            <strong>Penjelasan Hitungan:</strong> 3 kartu pertama menghitung <strong>akumulasi butir temuan klausul</strong> dari seluruh {totalSessions} sarana yang diperiksa, sedangkan kartu ke-4 menghitung <strong>jumlah sarana/sesi audit</strong> yang telah selesai 100%.
+          </span>
+        </div>
+        <span className="text-[11px] text-slate-500 font-mono">
+          Total Sesi: {totalSessions} Sarana • Total Temuan: {totalFindings} Butir
+        </span>
+      </div>
+
+      {/* 4 Interactive Visual Status Cards — Synchronized with Home Dashboard */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         
-        {/* 1. Temuan Baru */}
-        <button
-          type="button"
-          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'BARU' ? 'ALL' : 'BARU')}
-          className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group shadow-xs ${
-            selectedStatusCategory === 'BARU'
-              ? 'bg-amber-100/90 dark:bg-amber-950/80 border-amber-500 ring-2 ring-amber-500/30 shadow-md'
-              : 'bg-gradient-to-br from-[#fffbeb] to-[#fef3c7]/65 dark:from-slate-900 dark:to-slate-900 border-amber-200/90 dark:border-slate-800 hover:border-amber-400'
+        {/* CARD 1: JUMLAH TEMUAN TERBUKA */}
+        <div
+          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'OPEN' ? 'ALL' : 'OPEN')}
+          className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-amber-300 shadow-2xs hover:shadow-md group relative overflow-hidden ${
+            selectedStatusCategory === 'OPEN' || selectedStatusCategory === 'BARU' ? 'ring-2 ring-amber-500 border-transparent shadow-md -translate-y-0.5' : ''
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-300/80 flex items-center justify-center text-amber-700 dark:text-amber-400 group-hover:scale-105 transition-transform">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-200/70 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
-              Menunggu CAPA
+          <div className="flex items-center justify-between mb-3">
+            <span className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <AlertCircle className="w-5 h-5" />
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDrilldownCategory('OPEN');
+              }}
+              className="text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+            >
+              Rincian Butir ↗
+            </button>
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 font-mono tabular-nums">
+              {openFindingsCount}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">Butir Temuan</span>
+            <span className="text-[10px] text-amber-800 font-medium ml-auto bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 tabular-nums">
+              {facilitiesWithOpenCount} sarana
             </span>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-[#1e3a5f] dark:text-white font-mono">
-            {stats.findingsBaru}{' '}
-            <span className="text-xs font-sans font-bold text-slate-600 dark:text-slate-400">Butir</span>
-          </div>
-          <p className="text-xs font-extrabold text-amber-800 dark:text-amber-400 mt-1">Temuan Baru Terbit</p>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-            Surat tindak lanjut telah terbit di SRIKANDI dan sarana dalam batas waktu SLA penyusunan CAPA.
-          </p>
-          {selectedStatusCategory === 'BARU' && (
-            <div className="mt-2.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1">
-              <Check className="w-3 h-3" /> Memfilter kategori Temuan Baru
-            </div>
-          )}
-        </button>
 
-        {/* 2. Temuan Dalam Proses */}
-        <button
-          type="button"
-          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'PROSES' ? 'ALL' : 'PROSES')}
-          className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group shadow-xs ${
-            selectedStatusCategory === 'PROSES'
-              ? 'bg-sky-100/90 dark:bg-cyan-950/80 border-sky-500 ring-2 ring-sky-500/30 shadow-md'
-              : 'bg-gradient-to-br from-[#eff6ff] to-[#e0f2fe]/70 dark:from-slate-900 dark:to-slate-900 border-sky-200/90 dark:border-slate-800 hover:border-sky-400'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-300/80 flex items-center justify-center text-sky-700 dark:text-cyan-400 group-hover:scale-105 transition-transform">
-              <Clock className="w-5 h-5" />
-            </div>
-            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-200/70 dark:bg-cyan-500/20 text-sky-900 dark:text-cyan-300 border border-sky-300 dark:border-cyan-500/30">
-              Sedang Berjalan
+          <div className="text-xs font-bold text-slate-800 mt-1">
+            Jumlah Temuan Terbuka (Open)
+          </div>
+
+          <div className="text-[11px] text-slate-500 mt-2 flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-medium text-rose-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              {openKritis} Kritis
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              {openMayor} Mayor
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              {openMinor} Minor
             </span>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-[#1e3a5f] dark:text-white font-mono">
-            {stats.findingsProses}{' '}
-            <span className="text-xs font-sans font-bold text-slate-600 dark:text-slate-400">Butir</span>
+
+          <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span>Menunggu Perbaikan Sarana</span>
+            <span className="font-bold text-amber-700 font-mono tabular-nums">{openFindingsRate}% Total</span>
           </div>
-          <p className="text-xs font-extrabold text-sky-800 dark:text-cyan-400 mt-1">Temuan Dalam Proses</p>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-            CAPA telah diserahkan dan sedang ditelaah evaluator atau dalam siklus revisi perbaikan sarana.
-          </p>
-          {selectedStatusCategory === 'PROSES' && (
-            <div className="mt-2.5 text-[10px] font-extrabold text-sky-800 dark:text-cyan-300 flex items-center gap-1">
-              <Check className="w-3 h-3" /> Memfilter kategori Dalam Proses
+          {(selectedStatusCategory === 'OPEN' || selectedStatusCategory === 'BARU') && (
+            <div className="mt-2 text-[10px] font-extrabold text-amber-800 flex items-center gap-1">
+              <Check className="w-3 h-3" /> Memfilter Sesi Temuan Terbuka
             </div>
           )}
-        </button>
+        </div>
 
-        {/* 3. Temuan Tervalidasi */}
-        <button
-          type="button"
-          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'TERVALIDASI' ? 'ALL' : 'TERVALIDASI')}
-          className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group shadow-xs ${
-            selectedStatusCategory === 'TERVALIDASI'
-              ? 'bg-emerald-100/90 dark:bg-emerald-950/80 border-emerald-500 ring-2 ring-emerald-500/30 shadow-md'
-              : 'bg-gradient-to-br from-[#ecfdf5] to-[#d1fae5]/65 dark:from-slate-900 dark:to-slate-900 border-emerald-200/90 dark:border-slate-800 hover:border-emerald-400'
+        {/* CARD 2: TEMUAN DALAM PROSES */}
+        <div
+          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'IN_PROGRESS' ? 'ALL' : 'IN_PROGRESS')}
+          className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-indigo-300 shadow-2xs hover:shadow-md group relative overflow-hidden ${
+            selectedStatusCategory === 'IN_PROGRESS' || selectedStatusCategory === 'PROSES' ? 'ring-2 ring-indigo-500 border-transparent shadow-md -translate-y-0.5' : ''
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-300/80 flex items-center justify-center text-emerald-700 dark:text-emerald-400 group-hover:scale-105 transition-transform">
+          <div className="flex items-center justify-between mb-3">
+            <span className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 border border-indigo-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Hourglass className="w-5 h-5" />
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDrilldownCategory('IN_PROGRESS');
+              }}
+              className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+            >
+              Rincian Butir ↗
+            </button>
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 font-mono tabular-nums">
+              {inProgressFindingsCount}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">Butir Temuan</span>
+            <span className="text-[10px] text-indigo-800 font-medium ml-auto bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200/60 tabular-nums">
+              {facilitiesWithInProgressCount} sarana
+            </span>
+          </div>
+
+          <div className="text-xs font-bold text-slate-800 mt-1">
+            Temuan Dalam Proses Evaluasi
+          </div>
+
+          <div className="text-[11px] text-slate-500 mt-2 flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-medium text-rose-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              {inProgKritis} Kritis
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              {inProgMayor} Mayor
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              {inProgMinor} Minor
+            </span>
+          </div>
+
+          <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span>Ditelaah Verifikator Balai</span>
+            <span className="font-bold text-indigo-700 font-mono tabular-nums">{inProgressFindingsRate}% Total</span>
+          </div>
+          {(selectedStatusCategory === 'IN_PROGRESS' || selectedStatusCategory === 'PROSES') && (
+            <div className="mt-2 text-[10px] font-extrabold text-indigo-800 flex items-center gap-1">
+              <Check className="w-3 h-3" /> Memfilter Sesi Dalam Proses
+            </div>
+          )}
+        </div>
+
+        {/* CARD 3: TEMUAN YANG TERVALIDASI */}
+        <div
+          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'VALIDATED' ? 'ALL' : 'VALIDATED')}
+          className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-emerald-300 shadow-2xs hover:shadow-md group relative overflow-hidden ${
+            selectedStatusCategory === 'VALIDATED' || selectedStatusCategory === 'TERVALIDASI' ? 'ring-2 ring-emerald-500 border-transparent shadow-md -translate-y-0.5' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
               <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-200/70 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30">
-              Memenuhi Syarat
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDrilldownCategory('VALIDATED');
+              }}
+              className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+            >
+              Rincian Butir ↗
+            </button>
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 font-mono tabular-nums">
+              {validatedFindingsCount}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">Butir Temuan</span>
+            <span className="text-[10px] text-emerald-800 font-medium ml-auto bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 tabular-nums">
+              {facilitiesWithValidatedCount} sarana
             </span>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-[#1e3a5f] dark:text-white font-mono">
-            {stats.findingsTervalidasi}{' '}
-            <span className="text-xs font-sans font-bold text-slate-600 dark:text-slate-400">Butir</span>
+
+          <div className="text-xs font-bold text-slate-800 mt-1">
+            Temuan Tervalidasi (Memadai)
           </div>
-          <p className="text-xs font-extrabold text-emerald-800 dark:text-emerald-400 mt-1">Temuan Tervalidasi</p>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-            Telah diperiksa evaluator Balai, seluruh bukti sah, dan menunggu proses pengantar penutupan.
-          </p>
-          {selectedStatusCategory === 'TERVALIDASI' && (
-            <div className="mt-2.5 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
-              <Check className="w-3 h-3" /> Memfilter kategori Tervalidasi
+
+          <div className="text-[11px] text-slate-500 mt-2 flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              {valKritis} Kritis
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              {valMayor} Mayor
+            </span>
+            <span className="text-slate-700">·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              {valMinor} Minor
+            </span>
+          </div>
+
+          <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span>Memadai & Memenuhi Standar</span>
+            <span className="font-bold text-emerald-700 font-mono tabular-nums">{validatedFindingsRate}% Selesai</span>
+          </div>
+          {(selectedStatusCategory === 'VALIDATED' || selectedStatusCategory === 'TERVALIDASI') && (
+            <div className="mt-2 text-[10px] font-extrabold text-emerald-800 flex items-center gap-1">
+              <Check className="w-3 h-3" /> Memfilter Sesi Tervalidasi
             </div>
           )}
-        </button>
+        </div>
 
-        {/* 4. Temuan Sudah Ditutup */}
-        <button
-          type="button"
-          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'DITUTUP' ? 'ALL' : 'DITUTUP')}
-          className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group shadow-xs ${
-            selectedStatusCategory === 'DITUTUP'
-              ? 'bg-indigo-100/90 dark:bg-indigo-950/80 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md'
-              : 'bg-gradient-to-br from-[#eef2ff] to-[#e0e7ff]/65 dark:from-slate-900 dark:to-slate-900 border-indigo-200/90 dark:border-slate-800 hover:border-indigo-400'
+        {/* CARD 4: CAPA YANG SELESAI */}
+        <div
+          onClick={() => setSelectedStatusCategory(selectedStatusCategory === 'CLOSED' ? 'ALL' : 'CLOSED')}
+          className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white hover:bg-slate-50/70 border-slate-200/90 hover:border-teal-300 shadow-2xs hover:shadow-md group relative overflow-hidden ${
+            selectedStatusCategory === 'CLOSED' || selectedStatusCategory === 'DITUTUP' ? 'ring-2 ring-teal-500 border-transparent shadow-md -translate-y-0.5' : ''
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-300/80 flex items-center justify-center text-indigo-700 dark:text-indigo-400 group-hover:scale-105 transition-transform">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-200/70 dark:bg-indigo-500/20 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-500/30">
-              Closed (Tuntas)
+          <div className="flex items-center justify-between mb-3">
+            <span className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 border border-teal-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <FileCheck2 className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200/80 px-2.5 py-1 rounded-lg">
+              Sesi Closed
             </span>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-[#1e3a5f] dark:text-white font-mono">
-            {stats.findingsDitutup}{' '}
-            <span className="text-xs font-sans font-bold text-slate-600 dark:text-slate-400">Butir</span>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 font-mono tabular-nums">
+              {completedCapaCount}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">dari {totalSessions} Sesi</span>
+            <span className="text-[10px] text-teal-800 font-medium ml-auto bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200/60 tabular-nums">
+              100% tuntas
+            </span>
           </div>
-          <p className="text-xs font-extrabold text-indigo-800 dark:text-indigo-400 mt-1">Temuan Ditutup Resmi</p>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-            Surat Pengantar Persetujuan Penutupan telah ditandatangani elektronik (TTE SRIKANDI) & tuntas.
-          </p>
-          {selectedStatusCategory === 'DITUTUP' && (
-            <div className="mt-2.5 text-[10px] font-extrabold text-indigo-800 dark:text-indigo-300 flex items-center gap-1">
-              <Check className="w-3 h-3" /> Memfilter kategori Ditutup
+
+          <div className="text-xs font-bold text-slate-800 mt-1">
+            Sesi CAPA Ditutup Resmi
+          </div>
+
+          <div className="text-[11px] text-slate-500 mt-2">
+            {completedCapaRate}% Tingkat Penyelesaian Seluruh Sesi
+          </div>
+
+          <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span>Status Tervalidasi</span>
+            <span className="font-bold text-teal-700 font-mono tabular-nums">{complianceRate}% Patuh SLA</span>
+          </div>
+          {(selectedStatusCategory === 'CLOSED' || selectedStatusCategory === 'DITUTUP') && (
+            <div className="mt-2 text-[10px] font-extrabold text-teal-800 flex items-center gap-1">
+              <Check className="w-3 h-3" /> Memfilter Sesi Ditutup Resmi
             </div>
           )}
-        </button>
+        </div>
 
       </div>
 
@@ -388,10 +560,10 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
               className="px-3 py-2.5 bg-[#f4f8fd] dark:bg-slate-950 border border-blue-200 dark:border-slate-700 rounded-xl text-xs font-bold text-[#1e3a5f] dark:text-slate-200 focus:outline-none focus:border-[#2e8b75] cursor-pointer"
             >
               <option value="ALL">Semua Status Temuan</option>
-              <option value="BARU">Temuan Baru ({stats.findingsBaru})</option>
-              <option value="PROSES">Dalam Proses ({stats.findingsProses})</option>
-              <option value="TERVALIDASI">Tervalidasi ({stats.findingsTervalidasi})</option>
-              <option value="DITUTUP">Ditutup/Closed ({stats.findingsDitutup})</option>
+              <option value="OPEN">Temuan Terbuka / Open ({openFindingsCount})</option>
+              <option value="IN_PROGRESS">Dalam Proses Evaluasi ({inProgressFindingsCount})</option>
+              <option value="VALIDATED">Temuan Tervalidasi ({validatedFindingsCount})</option>
+              <option value="CLOSED">Sesi CAPA Ditutup ({completedCapaCount})</option>
             </select>
 
             {/* Commodity Filter */}
@@ -499,7 +671,7 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
               <button
                 type="button"
                 onClick={() => onOpenMatrix(activeFocusInspection)}
-                className="px-3.5 py-2 bg-[#2e8b75] hover:bg-[#257360] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs border border-emerald-700 transition-all"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Buka Matriks CAPA</span>
@@ -507,17 +679,17 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
               <button
                 type="button"
                 onClick={() => onOpenDocumentManager(activeFocusInspection.id)}
-                className="px-3.5 py-2 bg-sky-100 hover:bg-sky-200/80 text-sky-900 rounded-xl text-xs font-bold border border-sky-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold border border-blue-700 flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-sky-700" />
+                <FolderOpen className="w-3.5 h-3.5" />
                 <span>Dokumen & Bukti Sesi</span>
               </button>
               <button
                 type="button"
                 onClick={() => onSelectInspection(activeFocusInspection)}
-                className="px-3.5 py-2 bg-white hover:bg-slate-50 text-[#1e3a5f] rounded-xl text-xs font-bold border border-blue-200 flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white rounded-xl text-xs font-bold border border-purple-700 flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
               >
-                <Eye className="w-3.5 h-3.5 text-[#2b4c7e]" />
+                <Eye className="w-3.5 h-3.5" />
                 <span>Detail & Log Histori</span>
               </button>
             </div>
@@ -630,7 +802,7 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
                 Daftar Butir Temuan ({activeFocusInspection.findings.length} Butir)
               </h4>
               <span className="text-xs text-slate-600">
-                SLA Penyerahan: <strong className="text-[#1e3a5f]">{calculateRemainingDays(activeFocusInspection.srikandiLetter?.deadlineDate || '').text}</strong>
+                SLA Penyerahan: <strong className="text-[#1e3a5f]">{activeFocusInspection.requiresCapa === false || activeFocusInspection.status === 'SELESAI_CLOSED' ? 'Bebas SLA (Closed)' : calculateRemainingDays(activeFocusInspection.srikandiLetter?.deadlineDate || '').text}</strong>
               </span>
             </div>
 
@@ -708,7 +880,7 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-blue-100 bg-white/10 px-3 py-1 rounded-full border border-white/20">
-              Tingkat Penutupan Keseluruhan: <strong className="text-[#8be9c9] font-mono">{stats.closureRate}%</strong>
+              Tingkat Penutupan Keseluruhan: <strong className="text-[#8be9c9] font-mono">{closureRate}%</strong>
             </span>
           </div>
         </div>
@@ -873,26 +1045,29 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
                           <button
                             type="button"
                             onClick={() => onOpenMatrix(ins)}
-                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition-colors cursor-pointer"
-                            title="Buka Matriks CAPA"
+                            className="p-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl shadow-xs border border-emerald-700 transition-all cursor-pointer flex items-center gap-1"
+                            title="Buka Formulir Matriks CAPA Sesi Ini"
                           >
                             <FileText className="w-4 h-4" />
+                            <span className="hidden xl:inline text-[11px] font-bold">Matriks</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenDocumentManager(ins.id)}
-                            className="p-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg border border-sky-200 transition-colors cursor-pointer"
-                            title="Buka Manajemen Dokumen Sesi Ini"
+                            className="p-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl shadow-xs border border-blue-700 transition-all cursor-pointer flex items-center gap-1"
+                            title="Buka Manajemen Berkas & Dokumen Bukti Sesi Ini"
                           >
                             <FolderOpen className="w-4 h-4" />
+                            <span className="hidden xl:inline text-[11px] font-bold">Berkas</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => onSelectInspection(ins)}
-                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-300 transition-colors cursor-pointer"
+                            className="p-2 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white rounded-xl shadow-xs border border-purple-700 transition-all cursor-pointer flex items-center gap-1"
                             title="Lihat Detail Sesi Lengkap & Log Histori"
                           >
                             <Eye className="w-4 h-4" />
+                            <span className="hidden xl:inline text-[11px] font-bold">Detail</span>
                           </button>
                         </div>
                       </td>
@@ -904,6 +1079,131 @@ export const InteractiveFindingsDashboard: React.FC<InteractiveFindingsDashboard
           </div>
         )}
       </div>
+
+      {/* ========================================================================= */}
+      {/* MODAL DRILLDOWN: DAFTAR BUTIR TEMUAN SESUAI METRIK */}
+      {/* ========================================================================= */}
+      {drilldownCategory && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="bpom-hero-gradient p-5 text-[#1e3a5f] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-700 border border-emerald-500/30">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base">
+                    {drilldownCategory === 'OPEN' && 'Daftar Butir: Temuan Terbuka (Open Findings)'}
+                    {drilldownCategory === 'IN_PROGRESS' && 'Daftar Butir: Temuan Dalam Proses (In Progress)'}
+                    {drilldownCategory === 'VALIDATED' && 'Daftar Butir: Temuan Tervalidasi (Validated)'}
+                  </h3>
+                  <p className="text-xs text-slate-700">
+                    Total {activeDrilldownFindings.length} butir temuan tercatat pada kategori ini
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrilldownCategory(null)}
+                className="p-1.5 rounded-lg text-slate-600 hover:text-[#1e3a5f] hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body: Table of Findings */}
+            <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
+              {activeDrilldownFindings.length === 0 ? (
+                <div className="p-8 text-center text-slate-500 text-xs">
+                  Tidak ada butir temuan pada kategori ini.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {activeDrilldownFindings.map(({ finding, session }, idx) => (
+                    <div key={`${session.id}-${finding.id || idx}`} className="p-3.5 hover:bg-slate-50 transition-colors text-xs space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                              {finding.clause}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                finding.category === 'KRITIS'
+                                  ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                                  : finding.category === 'MAYOR'
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                                  : 'bg-yellow-100 text-yellow-800 border border-yellow-300'
+                              }`}
+                            >
+                              {finding.category}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              {session.facility.name} ({session.facility.type})
+                            </span>
+                          </div>
+                          <p className="text-slate-800 font-medium leading-relaxed">
+                            {finding.description}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-mono text-slate-500 block">
+                            Kode CAPA: <strong>{session.capaCode}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrilldownCategory(null);
+                              if (onSelectInspection) onSelectInspection(session);
+                            }}
+                            className="mt-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
+                          >
+                            <span>Buka Sesi</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Detail Tindakan CAPA jika ada */}
+                      {finding.capa && (finding.capa.correctiveAction || finding.capa.rootCauseAnalysis) && (
+                        <div className="p-2.5 bg-slate-100/80 rounded-lg text-[11px] text-slate-700 space-y-1">
+                          {finding.capa.rootCauseAnalysis && (
+                            <div>
+                              <strong className="text-slate-900">Akar Masalah:</strong> {finding.capa.rootCauseAnalysis}
+                            </div>
+                          )}
+                          {finding.capa.correctiveAction && (
+                            <div>
+                              <strong className="text-slate-900">Tindakan Perbaikan (CAPA):</strong> {finding.capa.correctiveAction}
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-200">
+                            <span>PIC: <strong>{finding.capa.pic || session.facility.picName}</strong></span>
+                            <span>Status Evaluasi: <strong>{finding.capa.evaluationStatus}</strong></span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-3 bg-slate-50 border-t border-slate-200 text-right">
+              <button
+                type="button"
+                onClick={() => setDrilldownCategory(null)}
+                className="px-4 py-2 bg-[#e8f1fb] hover:bg-white text-[#1e3a5f] font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Tutup Rincian
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -1,3 +1,4 @@
+import { EvidenceFilePreviewModal } from './EvidenceFilePreviewModal';
 import React, { useState, useEffect } from 'react';
 import { InspectionSession, FindingItem, EvidenceFile, SibergasSurveyData, UserRole } from '../types';
 import { 
@@ -26,7 +27,8 @@ import {
   Minimize2,
   ExternalLink,
   Link2,
-  HelpCircle
+  HelpCircle,
+  Eye
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sendCapaSubmittedNotification } from '../utils/whatsappGateway';
@@ -87,6 +89,7 @@ export const SubmitCapaModal: React.FC<SubmitCapaModalProps> = ({
   const [newFileName, setNewFileName] = useState('');
   const [showGdriveHelpPopover, setShowGdriveHelpPopover] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [previewEvidenceFile, setPreviewEvidenceFile] = useState<EvidenceFile | null>(null);
 
   if (!isOpen) return null;
 
@@ -164,33 +167,49 @@ export const SubmitCapaModal: React.FC<SubmitCapaModalProps> = ({
 
     const fileName = file.name;
     const fileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-    const fileType = file.type || 'application/octet-stream';
+    const fileExt = fileName.split('.').pop()?.toLowerCase() || '';
+    const fileType = file.type || (fileExt === 'pdf' ? 'application/pdf' : 'application/octet-stream');
     e.target.value = '';
 
-    const newEvidence: EvidenceFile = {
-      id: `EV-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${activeFindingIndex}`,
-      name: fileName,
-      size: fileSize,
-      type: fileType,
-      uploadedAt: new Date().toISOString(),
-      category: newFileCategory,
+    let categoryToUse = newFileCategory;
+    if (fileExt === 'pdf' && newFileCategory === 'Foto Bukti') {
+      categoryToUse = 'SOP Terkoreksi';
+    } else if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileExt) && newFileCategory === 'SOP Terkoreksi') {
+      categoryToUse = 'Foto Bukti';
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const fileDataUrl = (event.target?.result as string) || '';
+
+      const newEvidence: EvidenceFile = {
+        id: `EV-${Date.now()}-${Math.random().toString(36).slice(2, 9)}-${activeFindingIndex}`,
+        name: fileName,
+        size: fileSize,
+        type: fileType,
+        url: fileDataUrl,
+        uploadedAt: new Date().toISOString(),
+        category: categoryToUse,
+      };
+
+      setFindingsData((prev) =>
+        prev.map((item, idx) => {
+          if (idx !== activeFindingIndex) return item;
+          const existingFiles = (item.capa?.evidenceFiles || []).filter(
+            (f) => f.name.toLowerCase() !== fileName.toLowerCase() && f.id !== newEvidence.id
+          );
+          return {
+            ...item,
+            capa: {
+              ...item.capa,
+              evidenceFiles: [...existingFiles, newEvidence],
+            },
+          };
+        })
+      );
     };
 
-    setFindingsData((prev) =>
-      prev.map((item, idx) => {
-        if (idx !== activeFindingIndex) return item;
-        const existingFiles = (item.capa?.evidenceFiles || []).filter(
-          (f) => f.name.toLowerCase() !== fileName.toLowerCase() && f.id !== newEvidence.id
-        );
-        return {
-          ...item,
-          capa: {
-            ...item.capa,
-            evidenceFiles: [...existingFiles, newEvidence],
-          },
-        };
-      })
-    );
+    reader.readAsDataURL(file);
   };
 
   const handleRemoveEvidence = (fileId: string) => {
@@ -940,19 +959,19 @@ export const SubmitCapaModal: React.FC<SubmitCapaModalProps> = ({
                               setShowGdriveHelpPopover(true);
                             }
                           }}
-                          className={`w-full px-3 py-2 border rounded-xl text-xs focus:outline-none transition-all ${
+                          className={`w-full px-3.5 py-2.5 border-2 rounded-xl text-xs font-black text-slate-900 dark:text-white focus:outline-none transition-all shadow-xs cursor-pointer ${
                             newFileCategory === 'Link Google Drive'
-                              ? 'bg-blue-50 border-blue-400 text-blue-950 font-bold'
-                              : 'bg-slate-50 border-slate-300'
+                              ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-600 text-blue-950 dark:text-sky-300 ring-2 ring-blue-500/30'
+                              : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 focus:border-emerald-600'
                           }`}
                         >
-                          <option value="Foto Bukti">Foto Bukti Fisik</option>
-                          <option value="SOP Terkoreksi">SOP Terkoreksi & TTE</option>
-                          <option value="Sertifikat Kalibrasi">Sertifikat Kalibrasi</option>
-                          <option value="Laporan Pelatihan">Laporan Pelatihan</option>
-                          <option value="Berita Acara">Berita Acara / Logbook</option>
-                          <option value="Link Google Drive">Link Google Drive (Repositori Cloud)</option>
-                          <option value="Lainnya">Dokumen Lainnya</option>
+                          <option value="Foto Bukti" className="text-slate-900 bg-white font-bold py-1">Foto Bukti Fisik</option>
+                          <option value="SOP Terkoreksi" className="text-slate-900 bg-white font-bold py-1">SOP Terkoreksi & TTE</option>
+                          <option value="Sertifikat Kalibrasi" className="text-slate-900 bg-white font-bold py-1">Sertifikat Kalibrasi</option>
+                          <option value="Laporan Pelatihan" className="text-slate-900 bg-white font-bold py-1">Laporan Pelatihan</option>
+                          <option value="Berita Acara" className="text-slate-900 bg-white font-bold py-1">Berita Acara / Logbook</option>
+                          <option value="Link Google Drive" className="text-blue-950 bg-blue-50 font-black py-1">Link Google Drive (Repositori Cloud)</option>
+                          <option value="Lainnya" className="text-slate-900 bg-white font-bold py-1">Dokumen Lainnya</option>
                         </select>
                       </div>
 
@@ -1070,25 +1089,48 @@ export const SubmitCapaModal: React.FC<SubmitCapaModalProps> = ({
                     {currentFinding.capa.evidenceFiles.map((file, fileIdx) => (
                       <div
                         key={`${file.id || 'ev'}-${fileIdx}`}
-                        className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                        onClick={() => setPreviewEvidenceFile(file)}
+                        className="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-emerald-300 rounded-xl text-xs transition-colors cursor-pointer group"
+                        title="Klik untuk membuka dan melihat berkas bukti"
                       >
                         <div className="flex items-center gap-2 truncate">
                           <span className="text-base">📄</span>
-                          <span className="font-semibold text-slate-800 truncate">{file.name}</span>
+                          <span className="font-semibold text-slate-800 underline decoration-slate-300 group-hover:text-emerald-700 truncate">{file.name}</span>
                           <span className="text-[10px] text-slate-500 font-mono">({file.size})</span>
                           <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.2 rounded font-bold">
                             {file.category}
                           </span>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                            <Eye className="w-2.5 h-2.5" />
+                            <span>Lihat File</span>
+                          </span>
                         </div>
-                        {!isReadOnlyForOfficer && (
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleRemoveEvidence(file.id)}
-                            className="p-1 text-slate-600 hover:text-rose-600"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewEvidenceFile(file);
+                            }}
+                            className="p-1 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-100 rounded-lg"
+                            title="Pratinjau"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Eye className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                          {!isReadOnlyForOfficer && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveEvidence(file.id);
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                              title="Hapus berkas"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1187,7 +1229,17 @@ export const SubmitCapaModal: React.FC<SubmitCapaModalProps> = ({
           </div>
         )}
 
-      </div>
+            {/* Modal Pratinjau Dokumen & Foto Bukti CAPA */}
+      <EvidenceFilePreviewModal
+        isOpen={Boolean(previewEvidenceFile)}
+        onClose={() => setPreviewEvidenceFile(null)}
+        file={previewEvidenceFile}
+        facilityName={inspection.facility.name}
+        capaCode={inspection.capaCode}
+        findingClause={currentFinding?.clause}
+        findingDescription={currentFinding?.description}
+      />
     </div>
+  </div>
   );
 };

@@ -32,8 +32,16 @@ import {
   HelpCircle,
   Bell,
   Building2,
-  Info
+  Info,
+  Share2,
+  Tag,
+  AlertTriangle,
+  VolumeX,
+  Volume2,
+  Rocket
 } from 'lucide-react';
+import { SyncApiSettingsTab } from './SyncApiSettingsTab';
+import { SelfUpdateCard } from './SelfUpdateCard';
 import { AuthAccount, OfficerUser, SystemNotification, NotificationTriggerEvent } from '../types';
 import { 
   WhatsAppGatewayConfig, 
@@ -67,8 +75,16 @@ import {
   DEFAULT_NOTIFICATION_TEMPLATES,
   substituteNotificationVariables
 } from '../utils/notificationService';
+import {
+  ConclusionCategoryConfig,
+  getConclusionCategories,
+  saveConclusionCategories,
+  resetConclusionCategoriesToDefault,
+  substituteConclusionTemplate,
+  DEFAULT_CONCLUSION_CATEGORIES
+} from '../utils/conclusionCategories';
 
-export type SuperAdminTab = 'NOTIFIKASI' | 'TEMPLATES' | 'LOGS' | 'ACCOUNTS' | 'OFFICERS' | 'WHATSAPP';
+export type SuperAdminTab = 'NOTIFIKASI' | 'TEMPLATES' | 'LOGS' | 'ACCOUNTS' | 'OFFICERS' | 'WHATSAPP' | 'SYNC_API' | 'UPDATE';
 
 interface SuperAdminSettingsModalProps {
   isOpen: boolean;
@@ -135,6 +151,28 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
     email: '',
   });
 
+  // --- TEMPLATE SUB-TAB STATE ---
+  const [templateSubTab, setTemplateSubTab] = useState<'STANDARD' | 'CONCLUSIONS'>('STANDARD');
+
+  // --- CONCLUSION CATEGORIES MANAGEMENT STATE ---
+  const [conclusionCategories, setConclusionCategories] = useState<ConclusionCategoryConfig[]>(() => getConclusionCategories());
+  const [selectedCatId, setSelectedCatId] = useState<string>('PEMBINAAN');
+  const [isEditingCat, setIsEditingCat] = useState(false);
+  const [isAddingCat, setIsAddingCat] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [catFormData, setCatFormData] = useState<ConclusionCategoryConfig>({
+    id: 'PEMBINAAN',
+    name: 'Pembinaan',
+    description: 'Bimbingan teknis kepatuhan. SIMONCER mengirim notifikasi pembinaan tanpa link form CAPA.',
+    requiresCapa: false,
+    sendNotification: true,
+    badgeColor: 'emerald',
+    tagBadgeLabel: 'Tidak Kirim CAPA',
+    waMessageTemplate: '',
+    isSystemDefault: true,
+  });
+  const [catSuccessMsg, setCatSuccessMsg] = useState<string | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       syncAllAccountsAndOfficers();
@@ -144,6 +182,15 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
       setEditedTemplates(prefs.templates || DEFAULT_NOTIFICATION_PREFERENCES.templates || {});
       setAccounts(getStoredAccounts());
       setOfficers(getStoredOfficers());
+      const loadedCats = getConclusionCategories();
+      setConclusionCategories(loadedCats);
+      if (loadedCats.length > 0) {
+        setSelectedCatId(loadedCats[0].id);
+        setCatFormData(loadedCats[0]);
+      }
+      setIsAddingCat(false);
+      setIsEditingCat(false);
+      setCatSuccessMsg(null);
       setSaveSuccessMsg(null);
       setTestResult(null);
       setIsAddingAccount(false);
@@ -157,6 +204,112 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
   }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
+
+  // --- CONCLUSION CATEGORIES HANDLERS ---
+  const handleSelectCategory = (cat: ConclusionCategoryConfig) => {
+    setSelectedCatId(cat.id);
+    setCatFormData({ ...cat });
+    setIsAddingCat(false);
+    setIsEditingCat(false);
+  };
+
+  const handleOpenEditCategory = (cat: ConclusionCategoryConfig) => {
+    setSelectedCatId(cat.id);
+    setCatFormData({ ...cat });
+    setIsAddingCat(false);
+    setIsEditingCat(true);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleStartAddCategory = () => {
+    const newId = `CAT_CUSTOM_${Date.now()}`;
+    const newCat: ConclusionCategoryConfig = {
+      id: newId,
+      name: '',
+      description: '',
+      requiresCapa: true,
+      sendNotification: true,
+      badgeColor: 'purple',
+      tagBadgeLabel: 'Wajib Kirim CAPA',
+      waMessageTemplate: `*PEMBERITAHUAN RESMI - BBPOM DI SEMARANG*\n*Sistem SIMONCER*\n\nYth. Pimpinan / Penanggung Jawab\n*{SARANA}*\nd/a: Sdr. {PIC_NAME}\n\nDiberitahukan bahwa Surat Hasil Pemeriksaan sarana Anda telah diterbitkan:\n• Nomor Surat: {NO_SURAT}\n• Kode CAPA: *{KODE_CAPA}*\n• Batas Waktu: *{DEADLINE}*\n• Jumlah Temuan: {JUMLAH_TEMUAN} butir klausul\n\nSilakan akses portal resmi SIMONCER:\n{LINK_TRACKING}\n\nTerima kasih.\n_BBPOM di Semarang_`,
+      isSystemDefault: false,
+    };
+    setSelectedCatId(newId);
+    setCatFormData(newCat);
+    setIsAddingCat(true);
+    setIsEditingCat(true);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleCloseCategoryModal = () => {
+    setIsCategoryModalOpen(false);
+    setIsAddingCat(false);
+    setIsEditingCat(false);
+  };
+
+  const handleSaveCategory = () => {
+    if (!catFormData.name.trim()) {
+      alert('Nama kategori tidak boleh kosong!');
+      return;
+    }
+
+    let updatedList: ConclusionCategoryConfig[];
+    if (isAddingCat) {
+      updatedList = [...conclusionCategories, catFormData];
+    } else {
+      updatedList = conclusionCategories.map((c) => (c.id === catFormData.id ? catFormData : c));
+    }
+
+    setConclusionCategories(updatedList);
+    saveConclusionCategories(updatedList);
+    window.dispatchEvent(new CustomEvent('simoncer-conclusion-categories-updated'));
+
+    setIsCategoryModalOpen(false);
+    setIsAddingCat(false);
+    setIsEditingCat(false);
+    setCatSuccessMsg(`Kategori "${catFormData.name}" berhasil disimpan.`);
+    setTimeout(() => setCatSuccessMsg(null), 3000);
+  };
+
+  const handleDeleteCategory = (catId: string) => {
+    const target = conclusionCategories.find((c) => c.id === catId);
+    if (!target) return;
+    if (window.confirm(`Hapus kategori "${target.name}"?`)) {
+      const updatedList = conclusionCategories.filter((c) => c.id !== catId);
+      setConclusionCategories(updatedList);
+      saveConclusionCategories(updatedList);
+      window.dispatchEvent(new CustomEvent('simoncer-conclusion-categories-updated'));
+      if (selectedCatId === catId && updatedList.length > 0) {
+        setSelectedCatId(updatedList[0].id);
+        setCatFormData({ ...updatedList[0] });
+      }
+      setCatSuccessMsg(`Kategori "${target.name}" telah dihapus.`);
+      setTimeout(() => setCatSuccessMsg(null), 3000);
+    }
+  };
+
+  const handleResetCategoriesDefault = () => {
+    if (window.confirm('Pulihkan seluruh kategori hasil pemeriksaan & notifikasi khusus ke standar resmi BBPOM?')) {
+      const def = resetConclusionCategoriesToDefault();
+      setConclusionCategories(def);
+      if (def.length > 0) {
+        setSelectedCatId(def[0].id);
+        setCatFormData({ ...def[0] });
+      }
+      setIsAddingCat(false);
+      setIsEditingCat(false);
+      window.dispatchEvent(new CustomEvent('simoncer-conclusion-categories-updated'));
+      setCatSuccessMsg('Seluruh kategori berhasil dipulihkan ke standar sistem!');
+      setTimeout(() => setCatSuccessMsg(null), 3000);
+    }
+  };
+
+  const handleInsertCatTag = (tag: string) => {
+    setCatFormData((prev) => ({
+      ...prev,
+      waMessageTemplate: (prev.waMessageTemplate || '') + ' ' + tag,
+    }));
+  };
 
   // --- SAVE & RESET HANDLERS ---
   const handleSaveAllSettings = () => {
@@ -462,7 +615,7 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
 
         {/* Unified Tab Navigation (No Horizontal Scroll - Fully Responsive Grid) */}
         <div className="p-2 sm:p-2.5 bg-[#f4f8fd] border-b border-blue-200/80 shrink-0 z-10">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 text-xs font-semibold">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 text-xs font-semibold">
             <button
               onClick={() => setActiveTab('NOTIFIKASI')}
               type="button"
@@ -522,6 +675,30 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
             >
               <UserCheck className="w-4 h-4 text-rose-700 shrink-0" />
               <span className="truncate">Direktori Petugas ({officers.length})</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('SYNC_API')}
+              type="button"
+              className={`px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-center cursor-pointer col-span-2 sm:col-span-1 ${
+                activeTab === 'SYNC_API'
+                  ? 'bg-blue-600/25 text-blue-800 dark:text-sky-300 border border-blue-500/50 font-bold shadow-xs'
+                  : 'bg-white/85 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#1e3a5f] hover:bg-[#eef5fc] border border-blue-200/80 dark:border-slate-700'
+              }`}
+            >
+              <Share2 className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+              <span className="truncate">API Sinkronisasi</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('UPDATE')}
+              type="button"
+              className={`px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-center cursor-pointer col-span-2 sm:col-span-1 ${
+                activeTab === 'UPDATE'
+                  ? 'bg-emerald-600/25 text-emerald-800 dark:text-emerald-300 border border-emerald-500/50 font-bold shadow-xs'
+                  : 'bg-white/85 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#1e3a5f] hover:bg-[#eef5fc] border border-blue-200/80 dark:border-slate-700'
+              }`}
+            >
+              <Rocket className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">Update Aplikasi</span>
             </button>
           </div>
         </div>
@@ -884,6 +1061,48 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
           {activeTab === 'TEMPLATES' && (
             <div className="space-y-5">
               
+              {/* SUB-NAVIGASI TEMPLATE: ALUR STANDAR VS KATEGORI HASIL PEMERIKSAAN */}
+              <div className="flex items-center justify-between gap-2 border-b border-blue-200/80 pb-3 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setTemplateSubTab('STANDARD')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                      templateSubTab === 'STANDARD'
+                        ? 'bg-cyan-600 text-white shadow-sm'
+                        : 'bg-white text-slate-600 hover:text-[#1e3a5f] hover:bg-[#eef5fc] border border-blue-200/80'
+                    }`}
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    <span>1. Template Notifikasi Standar (SLA & CAPA)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTemplateSubTab('CONCLUSIONS')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                      templateSubTab === 'CONCLUSIONS'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-white text-slate-600 hover:text-[#1e3a5f] hover:bg-[#eef5fc] border border-blue-200/80'
+                    }`}
+                  >
+                    <Tag className="w-4 h-4" />
+                    <span>2. Kategori Hasil Pemeriksaan & Pesan Khusus ({conclusionCategories.length})</span>
+                  </button>
+                </div>
+
+                {catSuccessMsg && (
+                  <span className="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-3 py-1 rounded-lg flex items-center gap-1.5 animate-pulse">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    {catSuccessMsg}
+                  </span>
+                )}
+              </div>
+
+              {/* SUB-TAB 1: TEMPLATE NOTIFIKASI STANDAR ALUR SIMONCER */}
+              {templateSubTab === 'STANDARD' && (
+                <div className="space-y-5">
+              
               {/* Trigger Selector Bar */}
               <div className="p-4 bg-[#f4f8fd] border border-blue-200/80 rounded-2xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1086,13 +1305,13 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
                         <span className="text-[10px] font-mono text-slate-600">Fonnte Cloud</span>
                       </div>
 
-                      <div className="bg-[#202c33] rounded-2xl p-3.5 text-[#1e3a5f] font-sans text-xs leading-relaxed shadow-sm space-y-2 border border-blue-200">
-                        <div className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed">
+                      <div className="bg-[#d9fdd3] rounded-2xl p-4 text-slate-900 font-sans text-xs leading-relaxed shadow-sm space-y-2 border border-emerald-300/80">
+                        <div className="whitespace-pre-wrap font-sans text-[11.5px] leading-relaxed text-slate-900">
                           {previewWaText}
                         </div>
-                        <div className="flex items-center justify-end gap-1 text-[9px] text-slate-600 pt-1 border-t border-blue-200">
+                        <div className="flex items-center justify-end gap-1 text-[10px] text-slate-600 pt-1.5 border-t border-emerald-300/60">
                           <span>{new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
-                          <CheckCheck className="w-3.5 h-3.5 text-sky-700" />
+                          <CheckCheck className="w-3.5 h-3.5 text-sky-600" />
                         </div>
                       </div>
                     </div>
@@ -1141,70 +1360,76 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
                   )}
 
                   {/* LIVE TEST SEND SECTION WITH CURRENT EDITED TEXT */}
-                  <div className="p-3.5 bg-[#f4f8fd] rounded-2xl border border-blue-200/80 space-y-2.5">
-                    <div className="flex items-center justify-between">
+                  <div className="p-4 bg-[#f4f8fd] rounded-2xl border border-blue-200/80 space-y-3">
+                    <div className="flex items-center justify-between border-b border-blue-200/60 pb-2">
                       <span className="font-bold text-xs text-[#1e3a5f] flex items-center gap-1.5">
-                        <Send className="w-3.5 h-3.5 text-emerald-700" />
+                        <Send className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                         <span>Kirim Uji Coba Langsung (Menggunakan Teks Hasil Edit di Atas)</span>
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="space-y-3 text-xs">
                       <div>
-                        <label className="block text-[10px] text-slate-600 mb-0.5">No WhatsApp Uji Coba</label>
-                        <div className="flex gap-1.5">
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          No WhatsApp Uji Coba
+                        </label>
+                        <div className="flex items-center gap-2">
                           <input
                             type="text"
                             value={testRecipientPhone}
                             onChange={(e) => setTestRecipientPhone(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-[#1e3a5f] font-mono text-xs focus:outline-none focus:border-emerald-500"
+                            className="min-w-0 flex-1 px-3 py-2 bg-white border border-blue-200 rounded-xl text-[#1e3a5f] font-mono text-xs focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                             placeholder="0812..."
                           />
                           <button
                             type="button"
                             disabled={isSendingTest}
                             onClick={() => handleTestSend('WHATSAPP')}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-lg text-xs cursor-pointer shrink-0 transition-colors"
+                            className="w-28 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs cursor-pointer shrink-0 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
                           >
-                            {isSendingTest ? 'Mengirim...' : 'Tes WA'}
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{isSendingTest ? 'Mengirim...' : 'Tes WA'}</span>
                           </button>
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-[10px] text-slate-600 mb-0.5">Email Tujuan Uji Coba</label>
-                        <div className="flex gap-1.5">
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Email Tujuan Uji Coba
+                        </label>
+                        <div className="flex items-center gap-2">
                           <input
                             type="email"
                             value={testRecipientEmail}
                             onChange={(e) => setTestRecipientEmail(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-[#1e3a5f] font-mono text-xs focus:outline-none focus:border-blue-500"
+                            className="min-w-0 flex-1 px-3 py-2 bg-white border border-blue-200 rounded-xl text-[#1e3a5f] font-mono text-xs focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                             placeholder="pic@sarana.co.id"
                           />
                           <button
                             type="button"
                             disabled={isSendingTest}
                             onClick={() => handleTestSend('EMAIL')}
-                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold rounded-lg text-xs cursor-pointer shrink-0 transition-colors"
+                            className="w-28 px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs cursor-pointer shrink-0 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
                           >
-                            {isSendingTest ? 'Mengirim...' : 'Tes Email'}
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>{isSendingTest ? 'Mengirim...' : 'Tes Email'}</span>
                           </button>
                         </div>
                       </div>
                     </div>
 
                     {testResult && (
-                      <div className={`p-2.5 rounded-xl text-xs flex items-start gap-2 border animate-in fade-in ${
+                      <div className={`p-3 rounded-xl text-xs flex items-start gap-2 border animate-in fade-in ${
                         testResult.success 
-                          ? 'bg-emerald-50 border-emerald-500/40 text-emerald-200' 
-                          : 'bg-rose-50 border-rose-500/40 text-rose-200'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900' 
+                          : 'bg-rose-50 border-rose-300 text-rose-900'
                       }`}>
                         {testResult.success ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                         ) : (
                           <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
                         )}
-                        <div className="flex-1 text-[11px]">
+                        <div className="flex-1 text-[11px] leading-relaxed">
                           <strong>{testResult.success ? 'Berhasil Terkirim: ' : 'Gagal: '}</strong>
                           <span>{testResult.message}</span>
                         </div>
@@ -1215,6 +1440,438 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
                 </div>
 
               </div>
+            </div>
+          )}
+
+              {/* ========================================================= */}
+              {/* SUB-TAB 2: KATEGORI HASIL PEMERIKSAAN & PESAN WA KHUSUS   */}
+              {/* ========================================================= */}
+              {templateSubTab === 'CONCLUSIONS' && (
+                <div className="space-y-4">
+                  {/* Banner Ringkasan & Panduan */}
+                  <div className="p-4 bg-[#f4f8fd] border border-blue-200/80 rounded-2xl space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-extrabold text-xs uppercase tracking-wider text-[#1e3a5f] flex items-center gap-2">
+                          <Tag className="w-4 h-4 text-emerald-600" />
+                          <span>Kategori Kesimpulan Pemeriksaan Lapangan & Alur Notifikasi WhatsApp Sarana</span>
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Kategori berikut dipilih saat Admin mengunggah Surat SRIKANDI. Anda dapat mengedit nama kategori, kewajiban penyampaian CAPA, apakah notifikasi WhatsApp dikirimkan ke sarana, serta merancang template pesan WhatsApp resmi untuk masing-masing kesimpulan.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleStartAddCategory}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>+ Tambah Kategori Baru</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetCategoriesDefault}
+                          className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                          title="Kembalikan semua kategori ke standar resmi sistem"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Pulihkan Standar</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Banner Peringatan Kebijakan Khusus Sanksi Penghentian Sementara (PSK) */}
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-red-950">
+                      <div className="w-6 h-6 rounded-md bg-red-600 text-white flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                        <AlertTriangle className="w-4 h-4" />
+                      </div>
+                      <div className="text-xs leading-relaxed">
+                        <strong className="block text-red-900 font-extrabold mb-0.5">
+                          PERINGATAN KHUSUS — KATEGORI PENGHENTIAN SEMENTARA (PSK):
+                        </strong>
+                        <span>
+                          Pada kategori <strong>Penghentian Sementara (PSK)</strong>, saklar <em>"Kirim Notifikasi WhatsApp ke Sarana"</em> sengaja dimatikan (<strong>NONAKTIF / 🔕</strong>). Sesuai arahan SOP pengawasan, sistem SIMONCER tidak mengirimkan notifikasi WhatsApp otomatis ke sarana untuk sanksi PSK, melainkan naskah dinas resmi dan sanksi disampaikan langsung/fisik oleh tim penyidik/petugas pengawas Balai.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* DAFTAR KARTU KATEGORI HASIL PEMERIKSAAN */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {conclusionCategories.map((cat) => {
+                      const isSelected = selectedCatId === cat.id;
+
+                      let colorBadge = 'bg-purple-100 text-purple-900 border-purple-300';
+                      if (cat.badgeColor === 'emerald') colorBadge = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                      else if (cat.badgeColor === 'teal') colorBadge = 'bg-teal-100 text-teal-800 border-teal-200';
+                      else if (cat.badgeColor === 'amber') colorBadge = 'bg-amber-100 text-amber-900 border-amber-300';
+                      else if (cat.badgeColor === 'orange') colorBadge = 'bg-orange-100 text-orange-900 border-orange-300';
+                      else if (cat.badgeColor === 'red') colorBadge = 'bg-red-100 text-red-900 border-red-300';
+                      else if (cat.badgeColor === 'blue') colorBadge = 'bg-blue-100 text-blue-900 border-blue-300';
+
+                      return (
+                        <div
+                          key={cat.id}
+                          onClick={() => handleOpenEditCategory(cat)}
+                          className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col justify-between group ${
+                            isSelected
+                              ? 'border-emerald-600 bg-emerald-50/50 shadow-sm ring-1 ring-emerald-500'
+                              : 'border-slate-200 bg-white hover:border-emerald-400 hover:shadow-xs'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-1 flex-wrap mb-1.5">
+                              <span className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                                <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                  isSelected ? 'border-emerald-600 bg-emerald-600' : 'border-slate-400 group-hover:border-emerald-500'
+                                }`}>
+                                  {isSelected && <span className="w-1.5 h-1.5 bg-white rounded-full"></span>}
+                                </span>
+                                {cat.name}
+                              </span>
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded border ${colorBadge}`}>
+                                {cat.tagBadgeLabel || (cat.requiresCapa ? 'Wajib Kirim CAPA' : 'Tidak Kirim CAPA')}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-slate-600 leading-relaxed mb-3">
+                              {cat.description}
+                            </p>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            {cat.sendNotification ? (
+                              <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-200">
+                                <Volume2 className="w-3 h-3 text-emerald-700" />
+                                <span>Kirim WA Otomatis</span>
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-red-800 bg-red-100 px-2 py-0.5 rounded-md flex items-center gap-1 border border-red-300" title="Notifikasi WhatsApp dinonaktifkan khusus untuk kategori ini">
+                                <VolumeX className="w-3 h-3 text-red-700" />
+                                <span>🔕 Tanpa WA (Khusus PSK)</span>
+                              </span>
+                            )}
+
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenEditCategory(cat);
+                                }}
+                                className="px-2.5 py-1 bg-emerald-50 group-hover:bg-emerald-600 group-hover:text-white text-emerald-800 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                              {!cat.isSystemDefault && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteCategory(cat.id);
+                                  }}
+                                  className="p-1 hover:bg-red-100 text-slate-400 hover:text-red-700 rounded-lg transition-colors cursor-pointer"
+                                  title="Hapus Kategori"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Keterangan Bantuan */}
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-500">
+                    💡 Klik kartu kategori atau tombol <strong>Edit</strong> untuk membuka formulir pengaturan dan menyesuaikan template WhatsApp resmi. Untuk menambahkan kategori baru, klik tombol <strong>+ Tambah Kategori Baru</strong> di bagian atas.
+                  </div>
+
+                  {/* MODAL POP-UP DIALOG / FORM TAMBAH & EDIT KATEGORI */}
+                  {isCategoryModalOpen && catFormData && (
+                    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
+                      <div 
+                        className="bg-white border border-slate-300 rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {/* Header Modal Popup */}
+                        <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50/70 via-white to-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-900/20 shrink-0">
+                              {isAddingCat ? <Plus className="w-5 h-5" /> : <Edit3 className="w-5 h-5" />}
+                            </div>
+                            <div>
+                              <h3 className="font-extrabold text-base text-slate-900">
+                                {isAddingCat ? '✨ Tambah Kategori Hasil Pemeriksaan Baru' : `✏️ Pengaturan Kategori: ${catFormData.name}`}
+                              </h3>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {isAddingCat 
+                                  ? 'Kategori baru ini akan langsung aktif dan muncul di formulir Unggah Surat SRIKANDI' 
+                                  : 'Sesuaikan nama, kewajiban CAPA, izin pengiriman WhatsApp, dan template pesan resmi'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleCloseCategoryModal}
+                            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                            title="Tutup formulir"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+
+                        {/* Body Modal (Scrollable) */}
+                        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                            
+                            {/* KOLOM KIRI: PARAMETER KATEGORI (5 Kolom) */}
+                            <div className="lg:col-span-5 space-y-3.5">
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  Nama Kategori Kesimpulan:
+                                </label>
+                                <input
+                                  type="text"
+                                  value={catFormData.name}
+                                  onChange={(e) => setCatFormData({ ...catFormData, name: e.target.value })}
+                                  placeholder="misal: Pembinaan Khusus / Sanksi PSK"
+                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                  autoFocus
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  Deskripsi Singkat (Tampil di kartu pilihan modal):
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={catFormData.description}
+                                  onChange={(e) => setCatFormData({ ...catFormData, description: e.target.value })}
+                                  placeholder="Penjelasan ringkas hasil kesimpulan pemeriksaan..."
+                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                />
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                                    Kewajiban CAPA:
+                                  </label>
+                                  <select
+                                    value={catFormData.requiresCapa ? 'WAJIB' : 'TIDAK'}
+                                    onChange={(e) => {
+                                      const req = e.target.value === 'WAJIB';
+                                      setCatFormData({
+                                        ...catFormData,
+                                        requiresCapa: req,
+                                        tagBadgeLabel: req ? 'Wajib Kirim CAPA' : 'Tidak Kirim CAPA',
+                                      });
+                                    }}
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white"
+                                  >
+                                    <option value="WAJIB">Wajib Kirim CAPA</option>
+                                    <option value="TIDAK">Tidak Kirim CAPA (MK)</option>
+                                  </select>
+                                </div>
+
+                                <div>
+                                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                                    Warna Lencana:
+                                  </label>
+                                  <select
+                                    value={catFormData.badgeColor}
+                                    onChange={(e) => setCatFormData({ ...catFormData, badgeColor: e.target.value as any })}
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white"
+                                  >
+                                    <option value="emerald">Emerald (Hijau)</option>
+                                    <option value="teal">Teal (Closed Audit)</option>
+                                    <option value="amber">Amber (Peringatan)</option>
+                                    <option value="orange">Orange (Peringatan Keras)</option>
+                                    <option value="red">Red (Penghentian Sementara / Sanksi)</option>
+                                    <option value="purple">Purple (Tindak Lanjut CAPA)</option>
+                                    <option value="blue">Blue (Standar)</option>
+                                  </select>
+                                </div>
+                              </div>
+
+                              {/* SAKLAR KRUSIAL NOTIFIKASI WHATSAPP KE SARANA */}
+                              <div className={`p-3.5 rounded-xl border-2 transition-all ${
+                                catFormData.sendNotification
+                                  ? 'bg-emerald-50/70 border-emerald-300'
+                                  : 'bg-red-50/80 border-red-300 ring-1 ring-red-400'
+                              }`}>
+                                <label className="flex items-start justify-between gap-3 cursor-pointer">
+                                  <div className="flex-1">
+                                    <span className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                                      {catFormData.sendNotification ? (
+                                        <>
+                                          <Volume2 className="w-4 h-4 text-emerald-700" />
+                                          <span>Kirim Notifikasi WhatsApp ke Sarana</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <VolumeX className="w-4 h-4 text-red-700" />
+                                          <span className="text-red-950">🔕 Notifikasi WhatsApp: DINONAKTIFKAN</span>
+                                        </>
+                                      )}
+                                    </span>
+                                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                                      {catFormData.sendNotification 
+                                        ? 'SIMONCER akan otomatis mengirimkan pesan WhatsApp ke nomor PIC sarana saat naskah SRIKANDI diunggah.'
+                                        : 'Pemberitahuan WhatsApp ke sarana TIDAK AKAN DIKIRIMKAN. Ini merupakan rekomendasi mutlak khusus kategori Sanksi Penghentian Sementara (PSK) agar berkas hanya diserahkan manual oleh tim Balai.'}
+                                    </p>
+                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={catFormData.sendNotification}
+                                    onChange={(e) => setCatFormData({ ...catFormData, sendNotification: e.target.checked })}
+                                    className="w-5 h-5 text-emerald-600 rounded bg-white border-slate-300 focus:ring-emerald-500 shrink-0 mt-0.5 cursor-pointer"
+                                  />
+                                </label>
+                              </div>
+
+                            </div>
+
+                            {/* KOLOM KANAN: EDITOR ISI PESAN & BALON WHATSAPP LIVE (7 Kolom) */}
+                            <div className="lg:col-span-7 space-y-3">
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Smartphone className="w-4 h-4 text-emerald-600" />
+                                    <span>Template Pesan WhatsApp Resmi Kategori Ini:</span>
+                                  </label>
+                                  <span className="text-[10px] text-slate-500">
+                                    Format WhatsApp: *tebal*, _miring_
+                                  </span>
+                                </div>
+
+                                {/* Tag Sisipan Variabel Dinamis */}
+                                <div className="p-2 bg-slate-50 border border-slate-200 rounded-xl mb-2 space-y-1">
+                                  <span className="text-[9.5px] font-bold text-slate-500 block">
+                                    💡 Klik tag untuk menyisipkan variabel data otomatis:
+                                  </span>
+                                  <div className="flex flex-wrap gap-1 text-[10px] font-mono">
+                                    {[
+                                      '{SARANA}',
+                                      '{PIC_NAME}',
+                                      '{NO_SURAT}',
+                                      '{KODE_CAPA}',
+                                      '{TANGGAL_SURAT}',
+                                      '{DEADLINE}',
+                                      '{JUMLAH_TEMUAN}',
+                                      '{PETUGAS}',
+                                      '{KOMODITI}',
+                                      '{LINK_TRACKING}',
+                                      '{LINK_SURVEI_SIBERGAS}',
+                                    ].map((tag) => (
+                                      <button
+                                        key={tag}
+                                        type="button"
+                                        onClick={() => handleInsertCatTag(tag)}
+                                        className="px-1.5 py-0.5 bg-white hover:bg-emerald-100 text-emerald-900 border border-slate-300 hover:border-emerald-500 rounded text-[10px] transition-colors cursor-pointer"
+                                      >
+                                        {tag}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <textarea
+                                  rows={8}
+                                  value={catFormData.waMessageTemplate}
+                                  onChange={(e) => setCatFormData({ ...catFormData, waMessageTemplate: e.target.value })}
+                                  placeholder="Ketik isi draf pesan WhatsApp resmi..."
+                                  className="w-full px-3 py-2 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl border border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none leading-relaxed"
+                                />
+                              </div>
+
+                              {/* BALON LIVE PREVIEW WHATSAPP */}
+                              <div>
+                                <span className="text-[11px] font-bold text-slate-700 block mb-1 flex items-center gap-1.5">
+                                  <Eye className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Simulasi Pesan WhatsApp di Handphone Sarana:</span>
+                                </span>
+
+                                <div className="p-3 bg-[#0c1317] rounded-xl border border-slate-800 shadow-inner">
+                                  <div className="max-w-md ml-auto bg-[#005c4b] text-white p-3 rounded-2xl rounded-tr-xs shadow-md text-xs relative space-y-1.5 leading-relaxed">
+                                    <div className="text-[11px] whitespace-pre-wrap font-sans text-slate-100">
+                                      {substituteConclusionTemplate(catFormData.waMessageTemplate || '', {
+                                        capaCode: 'CAPA-2026-PBF02',
+                                        facility: {
+                                          name: 'PT Kimia Farma Trading & Distribution',
+                                          type: 'Pedagang Besar Farmasi (PBF)',
+                                          licenseNo: 'NIB-91200088912',
+                                          address: 'Jl. Pemuda No. 120, Semarang',
+                                          picName: 'apt. Dewi Sartika, S.Farm',
+                                          picPhone: '+62 812-7788-9911',
+                                          picEmail: 'qa@kimiafarma-semarang.co.id',
+                                        },
+                                        srikandiLetter: {
+                                          letterNo: 'SRK/TL-CDOB/2026/0412',
+                                          issuedDate: '18 November 2026',
+                                          deadlineDate: '02 Desember 2026',
+                                          deadlineDays: 14,
+                                          signerName: 'Dr. apt. Hendrawan Kusuma, M.Si',
+                                          signerPosition: 'Kepala Balai Besar POM di Semarang',
+                                        },
+                                        assignedOfficer: {
+                                          id: 'OFF-01',
+                                          name: 'apt. Bambang Wicaksono, M.Biomed',
+                                          nip: '198004122005011002',
+                                          position: 'Pengawas Farmasi & Makanan Ahli Madya',
+                                          phone: '+62 812-9911-3344',
+                                          email: 'bambang@bbpom-semarang.go.id',
+                                        },
+                                        leadAuditor: 'apt. Bambang Wicaksono, M.Biomed',
+                                        findings: [{ id: '1' }, { id: '2' }],
+                                      } as any)}
+                                    </div>
+                                    <div className="flex items-center justify-end gap-1 text-[10px] text-emerald-200/80 pt-1">
+                                      <span>09:41</span>
+                                      <CheckCheck className="w-3.5 h-3.5 text-sky-300" />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                            </div>
+
+                          </div>
+                        </div>
+
+                        {/* Footer Modal Popup */}
+                        <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleCloseCategoryModal}
+                            className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveCategory}
+                            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-emerald-900/20 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>{isAddingCat ? 'Tambahkan Kategori Ini' : 'Simpan Perubahan Kategori'}</span>
+                          </button>
+                        </div>
+
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              )}
+
 
             </div>
           )}
@@ -1606,6 +2263,22 @@ export const SuperAdminSettingsModal: React.FC<SuperAdminSettingsModalProps> = (
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* TAB 6: API SINKRONISASI DATA ANTAR-APLIKASI (REST API v1) */}
+          {/* ========================================================= */}
+          {activeTab === 'SYNC_API' && (
+            <SyncApiSettingsTab />
+          )}
+
+          {/* ========================================================= */}
+          {/* TAB 7: PEMBARUAN APLIKASI 1-KLIK (SELF-UPDATE)            */}
+          {/* ========================================================= */}
+          {activeTab === 'UPDATE' && (
+            <div className="space-y-4">
+              <SelfUpdateCard />
             </div>
           )}
 

@@ -24,6 +24,7 @@ interface TrackingModalProps {
   inspections: InspectionSession[];
   onSelectInspection: (inspection: InspectionSession) => void;
   onSubmitCapa: (inspection: InspectionSession) => void;
+  onOpenSibergasSurvey?: (inspection: InspectionSession, readOnly?: boolean) => void;
   initialCode?: string;
   isInternalUser?: boolean;
 }
@@ -34,6 +35,7 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
   inspections,
   onSelectInspection,
   onSubmitCapa,
+  onOpenSibergasSurvey,
   initialCode,
   isInternalUser = false,
 }) => {
@@ -160,7 +162,7 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
                           <span className={`w-2 h-2 rounded-full ${badge.dot}`}></span>
                           {badge.label}
                         </span>
-                        {matchedInspection.status !== 'SELESAI_CLOSED' && (
+                        {matchedInspection.status !== 'SELESAI_CLOSED' && matchedInspection.requiresCapa !== false ? (
                           <span
                             className={`text-xs font-medium flex items-center gap-1 ${
                               sla.isOverdue ? 'text-red-600 font-bold' : 'text-amber-700'
@@ -168,6 +170,11 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
                           >
                             <Clock className="w-3.5 h-3.5" />
                             {sla.text} (Batas: {formatIndonesianDate(matchedInspection.srikandiLetter.deadlineDate)})
+                          </span>
+                        ) : (
+                          <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {matchedInspection.status === 'SELESAI_CLOSED' ? 'Status Selesai / Tuntas' : 'Bebas Kewajiban CAPA (Closed)'}
                           </span>
                         )}
                       </div>
@@ -214,113 +221,218 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Step 3: Pengisian Survei SIBERGAS & Penyerahan CAPA */}
-                  <div className="relative">
-                    {matchedInspection.status === 'MENUNGGU_CAPA' || matchedInspection.status === 'SURAT_TERBIT' ? (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center text-[10px] font-bold ring-4 ring-amber-100 animate-pulse">
-                        3
+                  {/* JIKA SARANA TIDAK DIWAJIBKAN KIRIM CAPA (PEMBINAAN / CLOSED AUDIT / MK) */}
+                  {!matchedInspection.requiresCapa ? (
+                    <>
+                      {/* Step 3: Bebas Kewajiban CAPA */}
+                      <div className="relative">
+                        <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
+                          ✓
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                            <span>3. Hasil Pemeriksaan: {matchedInspection.conclusionCategoryLabel || 'Memenuhi Ketentuan (MK)'}</span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
+                              Tidak Kirim CAPA
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                            Sarana tidak memiliki kewajiban mengirimkan dokumen perbaikan CAPA. Sesi audit dinyatakan selesai memenuhi regulasi standar.
+                          </p>
+                        </div>
                       </div>
-                    ) : (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
-                        ✓
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-xs font-bold text-slate-800">
-                        3. Pengisian Survei SIBERGAS & Dokumen CAPA
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {matchedInspection.sibergasSurvey?.completed
-                          ? `Survei integritas SIBERGAS telah diisi lengkap.`
-                          : 'Wajib mengisi Survei Integritas Petugas (SIBERGAS) terlebih dahulu sebelum dapat mengirimkan CAPA pertama.'}
-                      </p>
-                    </div>
-                  </div>
 
-                  {/* Step 4: Evaluasi Petugas */}
-                  <div className="relative">
-                    {matchedInspection.status === 'MASIH_EVALUASI' || matchedInspection.status === 'CAPA_TERKIRIM' || matchedInspection.status === 'EVALUASI_PETUGAS' ? (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-purple-100 animate-pulse">
-                        4
+                      {/* Step 4: Survei Integritas SIBERGAS */}
+                      <div className="relative">
+                        {matchedInspection.sibergasSurvey?.completed ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
+                            ✓
+                          </div>
+                        ) : (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-emerald-100 animate-pulse">
+                            ★
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <span>4. Pengisian Survei Integritas Petugas (SIBERGAS)</span>
+                            {matchedInspection.sibergasSurvey?.completed ? (
+                              <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.2 rounded font-bold border border-emerald-200">
+                                Sudah Diisi ✓
+                              </span>
+                            ) : (
+                              <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.2 rounded font-bold border border-amber-200 animate-pulse">
+                                Mohon Diisi
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {matchedInspection.sibergasSurvey?.completed
+                              ? `Survei integritas SIBERGAS telah diisi lengkap oleh sarana. Terima kasih atas partisipasi Anda dalam mendukung Zona Integritas WBK/WBBM Balai POM.`
+                              : 'Mohon partisipasi sarana untuk mengisi 7 butir kuesioner integritas petugas pemeriksa lapangan untuk Zona Integritas (WBK/WBBM) BBPOM di Semarang.'}
+                          </p>
+                        </div>
                       </div>
-                    ) : matchedInspection.status === 'PERLU_PERBAIKAN' ? (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-rose-100">
-                        !
-                      </div>
-                    ) : matchedInspection.status === 'TERVALIDASI' || matchedInspection.status === 'SELESAI_CLOSED' ? (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
-                        ✓
-                      </div>
-                    ) : (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-slate-300 text-slate-600 flex items-center justify-center text-[10px] font-bold">
-                        4
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-xs font-bold text-slate-800">
-                        4. Evaluasi & Verifikasi oleh Evaluator Balai POM
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {matchedInspection.status === 'CAPA_TERKIRIM' || matchedInspection.status === 'EVALUASI_PETUGAS'
-                          ? 'Dokumen CAPA telah diterima sistem dan sedang dalam proses verifikasi petugas.'
-                          : matchedInspection.status === 'MASIH_EVALUASI'
-                          ? 'Sedang ditelaah intensif oleh evaluator Balai POM.'
-                          : matchedInspection.status === 'PERLU_PERBAIKAN'
-                          ? 'Perlu Perbaikan: Bukti/tindakan belum memadai, perusahaan diminta melakukan revisi.'
-                          : matchedInspection.status === 'TERVALIDASI' || matchedInspection.status === 'SELESAI_CLOSED'
-                          ? 'Tervalidasi & disetujui memadai oleh evaluator Balai POM.'
-                          : 'Menunggu penyerahan berkas CAPA dari perusahaan.'}
-                      </p>
-                    </div>
-                  </div>
 
-                  {/* Step 5: Selesai / Closed */}
-                  <div className="relative">
-                    {matchedInspection.status === 'SELESAI_CLOSED' || matchedInspection.status === 'TERVALIDASI' ? (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-emerald-100">
-                        ✓
+                      {/* Step 5: Selesai / Arsip Sah */}
+                      <div className="relative">
+                        <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-emerald-100">
+                          ✓
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">
+                            5. Sesi Selesai & Berkas Terverifikasi Sah
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Naskah surat hasil pemeriksaan SRIKANDI (TTE Kepala Balai) dapat disimpan sebagai bukti kepatuhan sarana Anda.
+                          </p>
+                        </div>
                       </div>
-                    ) : (
-                      <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center text-[10px] font-bold">
-                        5
+                    </>
+                  ) : (
+                    /* ALUR STANDAR UNTUK SARANA YANG WAJIB KIRIM CAPA */
+                    <>
+                      {/* Step 3: Pengisian Survei SIBERGAS & Penyerahan CAPA */}
+                      <div className="relative">
+                        {matchedInspection.status === 'MENUNGGU_CAPA' || matchedInspection.status === 'SURAT_TERBIT' ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center text-[10px] font-bold ring-4 ring-amber-100 animate-pulse">
+                            3
+                          </div>
+                        ) : (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
+                            ✓
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">
+                            3. Pengisian Survei SIBERGAS & Dokumen CAPA
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {matchedInspection.sibergasSurvey?.completed
+                              ? `Survei integritas SIBERGAS telah diisi lengkap.`
+                              : 'Wajib mengisi Survei Integritas Petugas (SIBERGAS) terlebih dahulu sebelum dapat mengirimkan CAPA pertama.'}
+                          </p>
+                        </div>
                       </div>
-                    )}
-                    <div>
-                      <p className="text-xs font-bold text-slate-800">
-                        5. Status Akhir: Tervalidasi & Selesai (Closed)
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {matchedInspection.status === 'SELESAI_CLOSED'
-                          ? `Pemeriksaan selesai tuntas. Berita Acara: ${matchedInspection.evaluationReport?.reportNo || 'Telah terbit'}`
-                          : 'Proses penutupan sesi pemeriksaan'}
-                      </p>
-                    </div>
-                  </div>
+
+                      {/* Step 4: Evaluasi Petugas */}
+                      <div className="relative">
+                        {matchedInspection.status === 'MASIH_EVALUASI' || matchedInspection.status === 'CAPA_TERKIRIM' || matchedInspection.status === 'EVALUASI_PETUGAS' ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-purple-100 animate-pulse">
+                            4
+                          </div>
+                        ) : matchedInspection.status === 'PERLU_PERBAIKAN' ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-rose-100">
+                            !
+                          </div>
+                        ) : matchedInspection.status === 'TERVALIDASI' || matchedInspection.status === 'SELESAI_CLOSED' ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
+                            ✓
+                          </div>
+                        ) : (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-slate-300 text-slate-600 flex items-center justify-center text-[10px] font-bold">
+                            4
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">
+                            4. Evaluasi & Verifikasi oleh Evaluator Balai POM
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {matchedInspection.status === 'CAPA_TERKIRIM' || matchedInspection.status === 'EVALUASI_PETUGAS'
+                              ? 'Dokumen CAPA telah diterima sistem dan sedang dalam proses verifikasi petugas.'
+                              : matchedInspection.status === 'MASIH_EVALUASI'
+                              ? 'Sedang ditelaah intensif oleh evaluator Balai POM.'
+                              : matchedInspection.status === 'PERLU_PERBAIKAN'
+                              ? 'Perlu Perbaikan: Bukti/tindakan belum memadai, perusahaan diminta melakukan revisi.'
+                              : matchedInspection.status === 'TERVALIDASI' || matchedInspection.status === 'SELESAI_CLOSED'
+                              ? 'Tervalidasi & disetujui memadai oleh evaluator Balai POM.'
+                              : 'Menunggu penyerahan berkas CAPA dari perusahaan.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Step 5: Selesai / Closed */}
+                      <div className="relative">
+                        {matchedInspection.status === 'SELESAI_CLOSED' || matchedInspection.status === 'TERVALIDASI' ? (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-[#2e8b75] text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-emerald-100">
+                            ✓
+                          </div>
+                        ) : (
+                          <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center text-[10px] font-bold">
+                            5
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">
+                            5. Status Akhir: Tervalidasi & Selesai (Closed)
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {matchedInspection.status === 'SELESAI_CLOSED'
+                              ? `Pemeriksaan selesai tuntas. Berita Acara: ${matchedInspection.evaluationReport?.reportNo || 'Telah terbit'}`
+                              : 'Proses penutupan sesi pemeriksaan'}
+                          </p>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
               {/* Actions Footer */}
               <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-200">
-                <button
-                  onClick={() => {
-                    onClose();
-                    onSubmitCapa(matchedInspection);
-                  }}
-                  type="button"
-                  className="px-4 py-2.5 bg-[#2e8b75] hover:bg-[#24705e] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                >
-                  {matchedInspection.sibergasSurvey?.completed ? (
-                    <>
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Buka & Ajukan Matriks CAPA</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4 text-white" />
-                      <span>Isi Survei SIBERGAS & Ajukan CAPA →</span>
-                    </>
-                  )}
-                </button>
+                {/* JIKA TIDAK WAJIB CAPA: TOMBOL SURVEI SIBERGAS & UNDUH SURAT */}
+                {!matchedInspection.requiresCapa ? (
+                  <>
+                    {matchedInspection.sibergasSurvey?.completed ? (
+                      <button
+                        onClick={() => {
+                          onClose();
+                          onOpenSibergasSurvey?.(matchedInspection, true);
+                        }}
+                        type="button"
+                        className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>✓ Survei SIBERGAS Telah Selesai (Lihat Jawaban)</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          onClose();
+                          onOpenSibergasSurvey?.(matchedInspection, false);
+                        }}
+                        type="button"
+                        className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-900/20 transition-all cursor-pointer animate-pulse"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-white" />
+                        <span>⭐ Isi Survei Integritas Petugas (SIBERGAS) →</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  /* JIKA WAJIB CAPA: TOMBOL AJUKAN MATRIKS CAPA & SURVEI */
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onSubmitCapa(matchedInspection);
+                    }}
+                    type="button"
+                    className="px-4 py-2.5 bg-[#2e8b75] hover:bg-[#24705e] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  >
+                    {matchedInspection.sibergasSurvey?.completed ? (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Buka & Ajukan Matriks CAPA</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="w-4 h-4 text-white" />
+                        <span>Isi Survei SIBERGAS & Ajukan CAPA →</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 {/* Tombol Berkas Internal HANYA tampil jika sudah login sebagai Petugas Internal */}
                 {isInternalUser && (

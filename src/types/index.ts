@@ -368,8 +368,111 @@ export interface InspectionSession {
   srikandiWorkflow?: SrikandiTteWorkflow;
   notifications: SystemNotification[];
   auditTrail: AuditTrailLog[];
+  isLockedFromDraft?: boolean;
+  sourceDraftId?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export type UserRole = 'ADMIN' | 'PETUGAS_EVALUATOR' | 'SUPERVISOR' | 'SARANA';
+
+export type FollowUpDraftTemplateId =
+  | 'DISTRIBUSI_PANGAN'
+  | 'INDUSTRI_CPOB'
+  | 'PBF_CDOB'
+  | 'APOTEK_FASYANKES'
+  | 'CLOSED_AUDIT';
+
+export type FollowUpDraftStatus =
+  | 'DRAFT'
+  | 'MENUNGGU_KOREKSI'
+  | 'PERLU_REVISI_DRAF'
+  | 'DISETUJUI_UNTUK_TTE'
+  | 'SUDAH_TTE';
+
+export interface FollowUpDraftFinding {
+  id: string;
+  category: FindingCategory;
+  clause: string;
+  description: string;
+  requirement?: string;
+}
+
+export interface FollowUpDraftReviewLog {
+  id: string;
+  action: string;
+  actor: string;
+  role: string;
+  timestamp: string;
+  notes?: string;
+}
+
+export interface FollowUpLetterDraft {
+  id: string;
+  templateId: FollowUpDraftTemplateId;
+  status: FollowUpDraftStatus;
+  isLocked: boolean;
+  lockedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+
+  // Identitas Naskah Surat
+  letterNo: string;
+  letterDate: string;
+  sifat: string;
+  lampiran: string;
+  hal: string;
+  suratTugasNo: string;
+  suratTugasDate: string;
+
+  // Data Sarana & Pemeriksaan
+  facilityName: string;
+  facilityType: InspectionSession['facility']['type'];
+  facilityAddress: string;
+  licenseNo: string;
+  picName: string;
+  picPhone: string;
+  picEmail: string;
+  inspectionDate: string;
+  inspectionEndDate?: string;
+  inspectionPurpose: string;
+  requiresCapa: boolean;
+
+  // Isi & Ketentuan
+  introParagraph: string;
+  findings: FollowUpDraftFinding[];
+  legalBasisText: string;
+  instructionsText: string;
+  deadlineDays: number;
+  tembusanText: string;
+  signerPosition: string;
+  signerName: string;
+
+  // Header & Footer Kustom (Dapat Diganti-ganti)
+  paperSize?: 'A4' | 'F4';
+  fontSizePt?: 11 | 12;
+  headerTitle?: string;
+  headerLine1?: string;
+  headerLine2?: string;
+  headerLine3?: string;
+  headerImageUrl?: string;
+  footerText?: string;
+  footerImageUrl?: string;
+
+  // Penyusun, Korektor & Alur Persetujuan
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  reviewerId: string;
+  reviewerName: string;
+  reviewerRole?: string;
+  correctionNotes?: string;
+  reviewHistory: FollowUpDraftReviewLog[];
+
+  // Keterkaitan Sesi CAPA & TTE
+  linkedInspectionId?: string;
+  linkedCapaCode?: string;
+  signedTteFileName?: string;
+  signedTteUploadedAt?: string;
+}

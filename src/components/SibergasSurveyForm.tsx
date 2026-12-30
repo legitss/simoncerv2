@@ -141,7 +141,7 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
   readOnly = false,
   onComplete,
   onCancel,
-  submitButtonLabel = 'Simpan & Lanjutkan ke Pengisian CAPA',
+  submitButtonLabel,
 }) => {
   const [formData, setFormData] = useState<SibergasSurveyData>({
     completed: initialData?.completed ?? false,
@@ -209,7 +209,7 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* SIBERGAS Hero Header */}
-      <div className="bpom-hero-gradient text-[#1e3a5f] p-5 rounded-2xl border border-emerald-200 shadow-sm">
+      <div className="bpom-hero-gradient text-[#1e3a5f] dark:text-white p-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 shadow-md font-black shrink-0">
@@ -217,21 +217,21 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 border border-emerald-500/30 tracking-wide uppercase">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 dark:bg-emerald-400/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 dark:border-emerald-400/40 tracking-wide uppercase">
                   Integrasi SIBERGAS
                 </span>
-                <span className="text-[10px] text-slate-600">
+                <span className="text-[10px] text-slate-600 dark:text-slate-300">
                   Zona Integritas WBK / WBBM
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-[#1e3a5f] tracking-tight mt-0.5">
+              <h2 className="text-base sm:text-lg font-bold text-[#1e3a5f] dark:text-white tracking-tight mt-0.5">
                 Survei Kepuasan & Integritas Petugas
               </h2>
             </div>
           </div>
 
           {readOnly && formData.submittedAt && (
-            <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-800 text-xs flex items-center gap-1.5 font-medium self-start sm:self-center">
+            <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 dark:bg-emerald-500/25 border border-emerald-500/40 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-1.5 font-medium self-start sm:self-center">
               <CheckCircle2 className="w-4 h-4 text-emerald-700" />
               <span>Telah Diisi: {formatIndonesianDate(formData.submittedAt.split('T')[0])}</span>
             </div>
@@ -239,15 +239,15 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
         </div>
 
         {/* Survey Instructions */}
-        <div className="mt-4 pt-3 border-t border-emerald-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
-          <div className="flex items-start gap-2 bg-white/85 p-2.5 rounded-xl border border-blue-200/80">
+        <div className="mt-4 pt-3 border-t border-emerald-200 dark:border-emerald-800/60 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-200">
+          <div className="flex items-start gap-2 bg-white/90 dark:bg-slate-900/90 p-2.5 rounded-xl border border-blue-200/80 dark:border-slate-700 shadow-xs">
             <Building2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] uppercase font-bold text-slate-600 block">Sarana Diperiksa:</span>
               <span className="font-semibold text-[#1e3a5f]">{inspection.facility.name}</span>
             </div>
           </div>
-          <div className="flex items-start gap-2 bg-white/85 p-2.5 rounded-xl border border-blue-200/80">
+          <div className="flex items-start gap-2 bg-white/90 dark:bg-slate-900/90 p-2.5 rounded-xl border border-blue-200/80 dark:border-slate-700 shadow-xs">
             <UserCheck className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] uppercase font-bold text-slate-600 block">Petugas Pemeriksa:</span>
@@ -262,10 +262,18 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
         </div>
 
         {!readOnly && (
-          <div className="mt-3 bg-emerald-50 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-200 flex items-start gap-2">
+          <div className="mt-3 bg-emerald-50 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-900 flex items-start gap-2">
             <Info className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Pemberitahuan Wajib:</strong> Sesuai SOP Pelayanan Balai POM, sebelum mengirimkan dokumen tindak lanjut (CAPA) untuk pertama kali, sarana/pelaku usaha wajib mengisi survei integritas ini. Penilaian Anda dijamin <strong>kerahasiaannya</strong> dan tidak mempengaruhi hasil evaluasi teknis CAPA.
+              {inspection.requiresCapa === false ? (
+                <>
+                  <strong>Survei Kepuasan & Integritas:</strong> Penilaian objektif Anda sangat berharga dalam rangka pembangunan Zona Integritas (WBK/WBBM) BBPOM di Semarang. Penilaian Anda dijamin <strong>kerahasiaannya</strong>. Sesi pemeriksaan ini berstatus bebas perbaikan CAPA (Closed Audit / Pembinaan).
+                </>
+              ) : (
+                <>
+                  <strong>Pemberitahuan Wajib:</strong> Sesuai SOP Pelayanan Balai POM, sebelum mengirimkan dokumen tindak lanjut (CAPA) untuk pertama kali, sarana/pelaku usaha wajib mengisi survei integritas ini. Penilaian Anda dijamin <strong>kerahasiaannya</strong> dan tidak mempengaruhi hasil evaluasi teknis CAPA.
+                </>
+              )}
             </p>
           </div>
         )}
@@ -302,10 +310,10 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
               }`}
             >
               <div className="flex items-start gap-2 mb-3">
-                <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-800 border border-slate-300 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+                <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
                   {q.number}
                 </span>
-                <p className="text-sm font-semibold text-slate-900 leading-snug">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                   {q.question} {q.required && <span className="text-red-600 font-bold">*</span>}
                 </p>
               </div>
@@ -362,7 +370,7 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
         })}
 
         {/* Question 7: Sarana / Masukan */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200">
+        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
           <div className="flex items-start gap-2 mb-2">
             <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-800 border border-slate-300 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
               7
@@ -392,10 +400,10 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
 
       {/* Actions */}
       {!readOnly && (
-        <div className="p-4 bg-slate-100 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-4 bg-slate-100 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-xs text-slate-600 flex items-center gap-1.5 text-center sm:text-left">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Data survei akan otomatis tersimpan dalam berkas audit sesi CAPA ini.</span>
+            <span>{inspection.requiresCapa === false ? 'Data survei akan otomatis tersimpan dalam arsip audit sarana ini.' : 'Data survei akan otomatis tersimpan dalam berkas audit sesi CAPA ini.'}</span>
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -414,7 +422,7 @@ export const SibergasSurveyForm: React.FC<SibergasSurveyFormProps> = ({
               className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{submitButtonLabel}</span>
+              <span>{submitButtonLabel || (inspection.requiresCapa === false ? 'Kirim Survei Integritas (Selesai)' : 'Simpan & Lanjutkan ke Pengisian CAPA')}</span>
             </button>
           </div>
         </div>

@@ -217,54 +217,6 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
               </div>
             </div>
 
-            {/* Center Quick Navigation Links (Desktop) */}
-            <nav className="hidden lg:flex items-center gap-1 bg-white/12 p-1 rounded-xl border border-white/15 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  searchInputRef.current?.focus();
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#86efac]" />
-                <span>Ajukan & Lacak CAPA</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('REGULATIONS');
-                  infoTabsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Layers className="w-3.5 h-3.5 text-[#86efac]" />
-                <span>Standar Komoditi</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('SLA_CALCULATOR');
-                  infoTabsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Calculator className="w-3.5 h-3.5 text-[#86efac]" />
-                <span>Kalkulator SLA 14 Hari</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('FAQ');
-                  infoTabsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <HelpCircle className="w-3.5 h-3.5 text-[#86efac]" />
-                <span>Panduan & FAQ</span>
-              </button>
-            </nav>
-
             {/* Right Navigation */}
             <div className="flex items-center gap-2 shrink-0">
               {/* Light/Dark Mode Toggle */}
@@ -308,18 +260,29 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
 
       {/* 2. HERO SECTION DENGAN GRADASI BIRU LANGIT & HIJAU MINT SOFT BERWARNA */}
       <section className="bpom-hero-gradient border-b border-blue-200/80 dark:border-slate-800 relative overflow-hidden pt-6 sm:pt-9 pb-14 sm:pb-18 px-3 sm:px-6 lg:px-8">
+        {/* Animated Floating Gradient Ambient Orbs */}
+        <div className="absolute -top-20 -left-20 w-80 sm:w-[420px] h-80 sm:h-[420px] rounded-full bg-gradient-to-tr from-emerald-400/25 to-teal-300/15 blur-3xl pointer-events-none animate-float-slow -z-0" />
+        <div className="absolute top-1/4 -right-24 w-80 sm:w-[460px] h-80 sm:h-[460px] rounded-full bg-gradient-to-bl from-blue-500/20 to-indigo-400/15 blur-3xl pointer-events-none animate-float-reverse -z-0" />
+        <div className="absolute bottom-0 left-1/3 w-72 sm:w-96 h-72 sm:h-96 rounded-full bg-emerald-300/20 dark:bg-emerald-500/10 blur-3xl pointer-events-none animate-pulse-glow -z-0" />
+
         <div className="max-w-7xl mx-auto relative z-10 space-y-6 sm:space-y-8">
           
           {/* NOTICE BANNER & FLOATING BADGES */}
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="max-w-3xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-blue-200/90 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-start gap-3 shadow-xs text-xs text-slate-700 dark:text-slate-200">
-              <div className="p-1.5 rounded-xl bg-gradient-to-br from-[#2b4c7e] to-[#2e8b75] text-white shrink-0 mt-0.5 shadow-2xs">
+            <div className="max-w-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-blue-200/90 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-start gap-3 shadow-md hover:shadow-lg transition-all text-xs text-slate-700 dark:text-slate-200 group">
+              <div className="p-1.5 rounded-xl bg-gradient-to-br from-[#2b4c7e] to-[#2e8b75] text-white shrink-0 mt-0.5 shadow-2xs group-hover:scale-105 transition-transform">
                 <Lock className="w-4 h-4" />
               </div>
               <div className="space-y-0.5">
-                <strong className="text-[#233d63] dark:text-white font-bold flex items-center gap-2 text-[11px] sm:text-xs">
+                <strong className="text-[#233d63] dark:text-white font-bold flex items-center gap-2 text-[11px] sm:text-xs flex-wrap">
                   <span>PORTAL PENGAJUAN CAPA PERUSAHAAN / PELAKU USAHA (TERPROTEKSI)</span>
-                  <span className="w-2 h-2 rounded-full bg-[#2e8b75] shrink-0"></span>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                    </span>
+                    <span>Live Secure</span>
+                  </span>
                 </strong>
                 <p className="leading-relaxed text-slate-600 dark:text-slate-300 text-[11px] sm:text-xs">
                   Demi menjaga kerahasiaan data antar perusahaan, masukkan <strong className="text-[#2b4c7e] dark:text-teal-300 font-bold">Kode Unik CAPA</strong> yang tertera pada Surat Tindak Lanjut SRIKANDI (TTE) perusahaan Anda untuk membuka formulir pengajuan CAPA.
@@ -333,10 +296,6 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-[#2e8b75]" />
                 <span>TTE BSrE BSSN Sah</span>
               </div>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#2e8b75]/15 dark:bg-teal-950 border border-[#2e8b75]/30 text-[#1f6353] dark:text-teal-300 text-xs font-bold shadow-2xs">
-                <Smartphone className="w-3.5 h-3.5 text-[#2e8b75]" />
-                <span>Responsif HP & PC</span>
-              </div>
             </div>
           </div>
 
@@ -346,13 +305,17 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
             {/* LEFT COLUMN: SIMONCER Headline & COLOR-ACCENTED CARD PENGAJUAN CAPA */}
             <div className="lg:col-span-7 space-y-5">
               
-              {/* Brand Header */}
+              {/* Brand Header with Lively Floating Logo */}
               <div className="flex items-center gap-3.5 sm:gap-4">
-                <div className="w-15 h-15 sm:w-18 sm:h-18 rounded-2xl bg-white dark:bg-slate-800 p-2.5 shadow-md flex items-center justify-center shrink-0 border-2 border-[#2e8b75]/40 relative">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white dark:bg-slate-800 p-2.5 shadow-xl flex items-center justify-center shrink-0 border-2 border-[#2e8b75]/50 relative animate-float-slow group hover:scale-105 transition-all duration-300">
+                  <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 z-20">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white dark:border-slate-800"></span>
+                  </span>
                   <img
                     src="/assets/aistudio/logo-simoncer_467003a7.webp"
                     alt="SIMONCER"
-                    className="w-full h-full object-contain relative z-10"
+                    className="w-full h-full object-contain relative z-10 drop-shadow-xs"
                   />
                 </div>
 
@@ -361,8 +324,9 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                     <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-[#233d63] dark:text-white">
                       SIMONCER
                     </h1>
-                    <span className="text-[10px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#2e8b75] text-white font-mono shadow-2xs">
-                      BBPOM SEMARANG
+                    <span className="text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full bg-gradient-to-r from-[#2e8b75] to-[#24705e] text-white font-mono shadow-xs flex items-center gap-1.5">
+                      <Sparkles className="w-3 h-3 text-emerald-200 animate-spin" style={{ animationDuration: '8s' }} />
+                      <span>BBPOM SEMARANG</span>
                     </span>
                   </div>
                   <h2 className="text-sm sm:text-base font-extrabold text-[#2b4c7e] dark:text-teal-300 tracking-tight mt-0.5">
@@ -375,12 +339,15 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                 Selamat datang di portal resmi pengajuan dan pemantauan tindak lanjut hasil pemeriksaan sarana <strong className="text-[#233d63] dark:text-white">Balai Besar POM di Semarang</strong>. Masukkan kode unik surat pemeriksaan perusahaan Anda untuk mengisi survei <strong className="text-[#24705e] dark:text-teal-300">SIBERGAS</strong> dan menyerahkan dokumen perbaikan CAPA.
               </p>
 
-              {/* FORM PENGAJUAN & PELACAKAN CAPA PERUSAHAAN (KARTU DENGAN HEADER GRADASI SOFT BLUE-TEAL) */}
-              <div className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white rounded-2xl border border-blue-200/90 dark:border-slate-800 shadow-lg overflow-hidden">
-                {/* Soft Colored Card Header Banner */}
-                <div className="bg-gradient-to-r from-[#2b4c7e] via-[#2c6284] to-[#2e8b75] px-4 sm:px-6 py-3.5 text-white flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-white/15 backdrop-blur-xs text-white border border-white/20">
+              {/* FORM PENGAJUAN & PELACAKAN CAPA PERUSAHAAN (KARTU DENGAN SHIMMER ANIMATION) */}
+              <div className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white rounded-2xl border border-blue-200/90 dark:border-slate-800 shadow-xl hover:shadow-2xl transition-all duration-300 overflow-hidden relative group">
+                {/* Soft Colored Card Header Banner with Shimmer Effect */}
+                <div className="bg-gradient-to-r from-[#2b4c7e] via-[#2c6284] to-[#2e8b75] px-4 sm:px-6 py-3.5 text-white flex items-center justify-between gap-2 relative overflow-hidden">
+                  {/* Subtle Animated Shimmer Light Stripe */}
+                  <div className="absolute inset-0 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 animate-shimmer-sweep pointer-events-none" />
+
+                  <div className="flex items-center gap-2.5 relative z-10">
+                    <div className="p-2 rounded-xl bg-white/15 backdrop-blur-xs text-white border border-white/20 shadow-xs group-hover:scale-105 transition-transform">
                       <FileCheck2 className="w-5 h-5" />
                     </div>
                     <div>
@@ -392,7 +359,7 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-full bg-white/15 text-white border border-white/25 hidden sm:inline-flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-full bg-white/15 text-white border border-white/25 hidden sm:inline-flex items-center gap-1.5 shrink-0 relative z-10">
                     <Lock className="w-3 h-3 text-[#86efac]" />
                     <span>Akses Privat</span>
                   </span>
@@ -424,12 +391,51 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                     </button>
                   </form>
 
-                  {/* Privacy Note */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#2e8b75] shrink-0" />
-                      <span>Kode unik dikirimkan secara rahasia ke kontak WhatsApp & Email resmi PIC perusahaan.</span>
-                    </span>
+                  {/* Privacy Note & Interactive Demo Codes Quick-Action */}
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#2e8b75] shrink-0" />
+                        <span>Kode unik dikirimkan secara rahasia ke kontak WhatsApp & Email resmi PIC perusahaan.</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowDemoCodes(!showDemoCodes)}
+                        className="text-[11px] font-semibold text-[#2b4c7e] dark:text-teal-400 hover:text-emerald-700 underline flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3 text-emerald-600 animate-pulse" />
+                        <span>{showDemoCodes ? 'Sembunyikan Contoh Kode' : '💡 Coba Contoh Kode Sesi'}</span>
+                      </button>
+                    </div>
+
+                    {/* Interactive Demo Codes Pop-down Chips */}
+                    {showDemoCodes && (
+                      <div className="p-3 bg-gradient-to-r from-blue-50/90 to-emerald-50/90 dark:from-slate-950 dark:to-slate-900 border border-emerald-200/80 dark:border-slate-800 rounded-xl space-y-2 animate-in fade-in duration-200">
+                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block">
+                          Klik kode di bawah untuk langsung mencoba:
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {[
+                            { code: 'CAPA-2026-SRN01', label: 'PT Farma Husada (Industri Farmasi)' },
+                            { code: 'CAPA-2026-PBF02', label: 'PT Kimia Farma (PBF)' },
+                            { code: 'CAPA-2026-RS03', label: 'RSUD Dr. Adhyatma (Rumah Sakit)' },
+                            { code: 'CAPA-2026-APT04', label: 'Apotek Sehat Sejahtera' },
+                            { code: 'CAPA-2026-SRN29', label: 'Sedjati Swalayan (Closed / Bebas CAPA)' },
+                          ].map((item) => (
+                            <button
+                              key={item.code}
+                              type="button"
+                              onClick={() => handleQuickSampleClick(item.code)}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold bg-white dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-[#233d63] dark:text-slate-200 border border-blue-200 dark:border-slate-700 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                              title={item.label}
+                            >
+                              {item.code}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Error Banner */}
@@ -483,6 +489,13 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                         <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-blue-100 dark:border-slate-800">
                           <span className="text-slate-400 block text-[10px] uppercase font-bold">Sisa Batas Waktu (SLA):</span>
                           {(() => {
+                            if (foundInspection.requiresCapa === false || foundInspection.status === 'SELESAI_CLOSED') {
+                              return (
+                                <span className="font-semibold text-[11px] text-emerald-600 dark:text-emerald-400">
+                                  Tidak Ada Batas SLA ({foundInspection.status === 'SELESAI_CLOSED' ? 'Selesai Tuntas' : 'Bebas CAPA'})
+                                </span>
+                              );
+                            }
                             const sla = calculateRemainingDays(foundInspection.srikandiLetter.deadlineDate);
                             return (
                               <span className={`font-semibold text-[11px] ${sla.isOverdue ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-300'}`}>
@@ -564,15 +577,18 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                 </div>
 
                 <div className="space-y-3 relative">
+                  {/* Glowing Vertical Connector Line */}
+                  <div className="absolute left-[30px] top-6 bottom-6 w-0.5 bg-gradient-to-b from-[#34a87a] via-amber-400 to-sky-400 opacity-40 z-0 hidden sm:block" />
+
                   {/* Step 1 */}
-                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10">
-                    <div className="w-9 h-9 rounded-xl bg-[#34a87a] text-white flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs">
+                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10 hover:bg-white/20 hover:border-white/30 hover:scale-[1.02] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer shadow-xs group">
+                    <div className="w-9 h-9 rounded-xl bg-[#34a87a] text-white flex items-center justify-center shrink-0 font-bold text-xs shadow-md group-hover:rotate-6 transition-transform">
                       01
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5 text-[#86efac] shrink-0" />
-                        <h4 className="font-bold text-xs sm:text-sm text-white">
+                        <h4 className="font-bold text-xs sm:text-sm text-white group-hover:text-emerald-200 transition-colors">
                           Terima Surat SRIKANDI (TTE BSrE)
                         </h4>
                       </div>
@@ -583,14 +599,14 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                   </div>
 
                   {/* Step 2 */}
-                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10">
-                    <div className="w-9 h-9 rounded-xl bg-amber-400/90 text-slate-900 flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs">
+                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10 hover:bg-white/20 hover:border-white/30 hover:scale-[1.02] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer shadow-xs group">
+                    <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center shrink-0 font-bold text-xs shadow-md group-hover:rotate-6 transition-transform">
                       02
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5">
                         <Award className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                        <h4 className="font-bold text-xs sm:text-sm text-white">
+                        <h4 className="font-bold text-xs sm:text-sm text-white group-hover:text-amber-200 transition-colors">
                           Isi Survei Integritas SIBERGAS
                         </h4>
                       </div>
@@ -601,14 +617,14 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
                   </div>
 
                   {/* Step 3 */}
-                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10">
-                    <div className="w-9 h-9 rounded-xl bg-sky-400/90 text-slate-900 flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs">
+                  <div className="p-3.5 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-start gap-3.5 relative z-10 hover:bg-white/20 hover:border-white/30 hover:scale-[1.02] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer shadow-xs group">
+                    <div className="w-9 h-9 rounded-xl bg-sky-400 text-slate-900 flex items-center justify-center shrink-0 font-bold text-xs shadow-md group-hover:rotate-6 transition-transform">
                       03
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5">
                         <Upload className="w-3.5 h-3.5 text-sky-200 shrink-0" />
-                        <h4 className="font-bold text-xs sm:text-sm text-white">
+                        <h4 className="font-bold text-xs sm:text-sm text-white group-hover:text-sky-200 transition-colors">
                           Unggah Form RCA & Bukti CAPA
                         </h4>
                       </div>
@@ -625,73 +641,77 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
         </div>
       </section>
 
-      {/* 3. INFO STANDAR LAYANAN CAPA (KARTU TINTED BERWARNA SOFT) */}
+      {/* 3. INFO STANDAR LAYANAN CAPA (KARTU DENGAN HOVER LIFT ANIMATION & HIGH CONTRAST DARK MODE) */}
       <section className="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 -mt-6 sm:-mt-7 relative z-20">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-[#f2f7fd] to-[#e4effa] dark:from-slate-900 dark:to-slate-900 border border-blue-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2b4c7e] to-[#3b66a3] text-white flex items-center justify-center shrink-0 shadow-xs">
+          {/* Card 1: Privasi Perusahaan */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-[#f2f7fd] to-[#e4effa] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-blue-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-3.5 group cursor-pointer">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2b4c7e] to-[#3b66a3] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 group-hover:rotate-6 transition-transform duration-300">
               <Lock className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider block truncate">
                 Privasi Perusahaan
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono">
+                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono group-hover:text-[#2b4c7e] dark:group-hover:text-sky-300 transition-colors">
                   100%
                 </span>
-                <span className="text-[11px] text-[#2b4c7e] dark:text-blue-300 font-semibold truncate">Kode Rahasia</span>
+                <span className="text-[11px] text-[#2b4c7e] dark:text-sky-300 font-bold truncate">Kode Rahasia</span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-[#f1faf6] to-[#e2f5ec] dark:from-slate-900 dark:to-slate-900 border border-emerald-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2e8b75] to-[#34a87a] text-white flex items-center justify-center shrink-0 shadow-xs">
+          {/* Card 2: Format Matriks */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-[#f1faf6] to-[#e2f5ec] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-emerald-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-3.5 group cursor-pointer">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2e8b75] to-[#34a87a] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 group-hover:rotate-6 transition-transform duration-300">
               <Layers className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider block truncate">
                 Format Matriks
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono">
+                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono group-hover:text-[#2e8b75] dark:group-hover:text-emerald-300 transition-colors">
                   6
                 </span>
-                <span className="text-[11px] text-[#24705e] dark:text-teal-400 font-semibold truncate">Standar Komoditi</span>
+                <span className="text-[11px] text-[#24705e] dark:text-emerald-300 font-bold truncate">Standar Komoditi</span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-sky-50/70 to-sky-100/60 dark:from-slate-900 dark:to-slate-900 border border-sky-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+          {/* Card 3: Zona Integritas */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-sky-50/70 to-sky-100/60 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-sky-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-3.5 group cursor-pointer">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 group-hover:rotate-6 transition-transform duration-300">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider block truncate">
                 Zona Integritas
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono">
+                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono group-hover:text-sky-600 dark:group-hover:text-sky-300 transition-colors">
                   WBK
                 </span>
-                <span className="text-[11px] text-sky-700 dark:text-sky-400 font-semibold truncate">Survei SIBERGAS</span>
+                <span className="text-[11px] text-sky-700 dark:text-sky-300 font-bold truncate">Survei SIBERGAS</span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-amber-50/70 to-orange-100/50 dark:from-slate-900 dark:to-slate-900 border border-amber-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+          {/* Card 4: Standar SLA CAPA */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-amber-50/70 to-orange-100/50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-amber-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-3.5 group cursor-pointer">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 group-hover:rotate-6 transition-transform duration-300">
               <Clock className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block truncate">
+              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider block truncate">
                 Standar SLA CAPA
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono tabular-nums">
+                <span className="text-base sm:text-lg font-extrabold text-[#233d63] dark:text-white font-mono tabular-nums group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors">
                   14
                 </span>
-                <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold truncate">Hari Kerja</span>
+                <span className="text-[11px] text-amber-700 dark:text-amber-300 font-bold truncate">Hari Kerja</span>
               </div>
             </div>
           </div>
@@ -983,15 +1003,28 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
         </div>
       </footer>
 
-      {/* 6. FLOATING WHATSAPP BUTTON */}
-      <button
-        type="button"
-        onClick={handleOpenWhatsAppHelpdesk}
-        title="Hubungi Layanan Inspeksi BBPOM Semarang via WhatsApp"
-        className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 bg-[#2e8b75] hover:bg-[#24705e] text-white p-3.5 rounded-full shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer flex items-center justify-center border border-white/80"
-      >
-        <MessageSquare className="w-5 h-5 fill-white" />
-      </button>
+      {/* 6. FLOATING WHATSAPP BUTTON WITH LIVELY BOUNCING TOOLTIP */}
+      <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 flex items-center gap-2">
+        <div 
+          onClick={handleOpenWhatsAppHelpdesk}
+          className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-white text-xs font-bold shadow-xl border border-emerald-400/50 backdrop-blur-md cursor-pointer hover:scale-105 active:scale-95 transition-all animate-soft-bounce"
+        >
+          <span className="flex h-2 w-2 relative">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span>Butuh Bantuan CAPA? Hubungi Helpdesk</span>
+        </div>
+        <button
+          type="button"
+          onClick={handleOpenWhatsAppHelpdesk}
+          title="Hubungi Layanan Inspeksi BBPOM Semarang via WhatsApp"
+          className="relative bg-[#2e8b75] hover:bg-[#24705e] text-white p-3.5 rounded-full shadow-2xl hover:scale-110 active:scale-95 transition-all cursor-pointer flex items-center justify-center border-2 border-white/90 group"
+        >
+          <span className="animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-30 group-hover:opacity-50" />
+          <MessageSquare className="w-5 h-5 fill-white relative z-10" />
+        </button>
+      </div>
 
       {/* 7. MOBILE BOTTOM NAVIGATION BAR */}
       <nav className="fixed bottom-0 inset-x-0 z-50 md:hidden glass-bottom-nav border-t-2 border-[#34a87a] px-2 py-1.5 shadow-sm">

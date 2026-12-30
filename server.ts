@@ -2,7 +2,12 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import { registerSyncRoutes } from './server/syncApi';
 import { PDFParse } from 'pdf-parse';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+
+const execAsync = promisify(exec);
 
 dotenv.config();
 
@@ -1028,6 +1033,118 @@ app.post('/api/send-whatsapp', async (req, res) => {
     });
   }
 });
+
+// =========================================================================
+// 1-CLICK SELF-UPDATE ENDPOINTS (ADMIN ONLY)
+// =========================================================================
+app.get('/api/system/update-status', async (_req, res) => {
+  try {
+    const cwd = process.cwd();
+    const { stdout: branchOut } = await execAsync('git branch --show-current', { cwd, timeout: 10000 });
+    const branch = branchOut.trim() || 'main';
+
+    const { stdout: remoteOut } = await execAsync('git remote get-url origin', { cwd, timeout: 5000 }).catch(() => ({
+      stdout: '',
+    }));
+    const remoteUrl = remoteOut.trim();
+
+    const { stdout: localHashOut } = await execAsync('git rev-parse --short HEAD', { cwd, timeout: 5000 });
+    const currentCommit = localHashOut.trim();
+
+    // Fetch latest from origin
+    await execAsync(`git fetch origin ${branch}`, { cwd, timeout: 20000 });
+
+    const { stdout: remoteHashOut } = await execAsync(`git rev-parse --short origin/${branch}`, {
+      cwd,
+      timeout: 5000,
+    });
+    const remoteCommit = remoteHashOut.trim();
+
+    const { stdout: behindOut } = await execAsync(`git rev-list --count HEAD..origin/${branch}`, {
+      cwd,
+      timeout: 5000,
+    });
+    const behindCount = parseInt(behindOut.trim(), 10) || 0;
+
+    let commits: string[] = [];
+    if (behindCount > 0) {
+      const { stdout: logOut } = await execAsync(`git log HEAD..origin/${branch} --oneline -n 10`, {
+        cwd,
+        timeout: 5000,
+      });
+      commits = logOut
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    }
+
+    return res.json({
+      success: true,
+      branch,
+      remoteUrl,
+      currentCommit,
+      remoteCommit,
+      behindCount,
+      hasUpdate: behindCount > 0,
+      commits,
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    console.warn('[System Update Check Notice]', err?.message || err);
+    return res.json({
+      success: false,
+      message: `Gagal memeriksa update dari repository: ${err?.message || 'Pastikan koneksi internet & Git tersedia.'}`,
+      checkedAt: new Date().toISOString(),
+    });
+  }
+});
+
+app.post('/api/system/apply-update', async (_req, res) => {
+  try {
+    const cwd = process.cwd();
+    const { stdout: branchOut } = await execAsync('git branch --show-current', { cwd, timeout: 10000 });
+    const branch = branchOut.trim() || 'main';
+
+    // Pull with autostash so local runtime files or minor edits don't block the update
+    const { stdout: pullOut, stderr: pullErr } = await execAsync(
+      `git pull --rebase --autostash origin ${branch}`,
+      { cwd, timeout: 45000 }
+    );
+
+    const { stdout: newHashOut } = await execAsync('git rev-parse --short HEAD', { cwd, timeout: 5000 });
+    const newCommit = newHashOut.trim();
+
+    // If package.json changed, install dependencies
+    const combinedPull = `${pullOut}\n${pullErr}`;
+    if (combinedPull.includes('package.json')) {
+      await execAsync('npm install', { cwd, timeout: 90000 }).catch((e) => {
+        console.warn('[Self-Update npm install warning]', e?.message || e);
+      });
+    }
+
+    // Rebuild dist if running in production mode
+    if (process.env.NODE_ENV === 'production') {
+      await execAsync('npm run build', { cwd, timeout: 90000 });
+    }
+
+    return res.json({
+      success: true,
+      message: `Aplikasi berhasil diperbarui ke versi terbaru (${newCommit}). Silakan muat ulang halaman untuk menerapkan pembaruan.`,
+      newCommit,
+      output: pullOut.trim() || 'Pembaruan berhasil diterapkan.',
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    console.error('[System Apply Update Error]', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      message: `Gagal menerapkan update: ${err?.message || 'Terjadi kesalahan saat menarik pembaruan Git.'}`,
+    });
+  }
+});
+
+// Register External Synchronization REST API (v1)
+registerSyncRoutes(app);
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {

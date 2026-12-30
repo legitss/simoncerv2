@@ -202,9 +202,9 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
   const openFindingsRate = totalFindings > 0 ? Math.round((openFindingsCount / totalFindings) * 100) : 0;
   const completedCapaRate = totalSessions > 0 ? Math.round((completedCapaCount / totalSessions) * 100) : 0;
 
-  // Overdue count based on SLA 14 days
+  // Overdue count based on SLA 14 days (hanya untuk sesi yang memiliki kewajiban CAPA aktif)
   const overdueCount = inspections.filter((i) => {
-    if (i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
+    if (i.requiresCapa === false || i.status === 'SELESAI_CLOSED' || i.status === 'TERVALIDASI') return false;
     const sla = calculateRemainingDays(i.srikandiLetter.deadlineDate);
     return sla.isOverdue;
   }).length;
@@ -614,9 +614,16 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-slate-600">Batas Waktu (SLA):</span>
-                            <span className={`font-bold ${sla.isOverdue ? 'text-rose-700' : 'text-emerald-800'}`}>
-                              {sla.text} ({formatIndonesianDate(ins.srikandiLetter.deadlineDate)})
-                            </span>
+                            {ins.requiresCapa !== false && ins.status !== 'SELESAI_CLOSED' ? (
+                              <span className={`font-bold ${sla.isOverdue ? 'text-rose-700' : 'text-emerald-800'}`}>
+                                {sla.text} ({formatIndonesianDate(ins.srikandiLetter.deadlineDate)})
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-emerald-800 flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />
+                                Tidak Ada Batas SLA ({ins.status === 'SELESAI_CLOSED' ? 'Selesai Tuntas' : 'Bebas CAPA'})
+                              </span>
+                            )}
                           </div>
                         </div>
 

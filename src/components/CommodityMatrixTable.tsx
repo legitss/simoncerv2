@@ -1,5 +1,6 @@
+import { EvidenceFilePreviewModal } from './EvidenceFilePreviewModal';
 import React, { useState } from 'react';
-import { InspectionSession, FindingItem } from '../types';
+import { InspectionSession, FindingItem, EvidenceFile } from '../types';
 import { 
   getCommodityMatrixConfig, 
   CommodityType,
@@ -23,7 +24,9 @@ import {
   Layers,
   Send,
   ExternalLink,
-  Check
+  Check,
+  Eye,
+  Maximize2
 } from 'lucide-react';
 import { 
   generateCommodityMatrixAttachmentPDF, 
@@ -40,6 +43,7 @@ interface CommodityMatrixTableProps {
   showEvaluationColumn?: boolean;
   onSaveMatrix?: () => void;
   onOpenSrikandiWorkflow?: () => void;
+  onOpenFullPageMatrix?: () => void;
   currentRole?: string;
 }
 
@@ -53,11 +57,13 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
   showEvaluationColumn = true,
   onSaveMatrix,
   onOpenSrikandiWorkflow,
+  onOpenFullPageMatrix,
   currentRole,
 }) => {
   const [isDownloadingMatrix, setIsDownloadingMatrix] = useState(false);
   const [isDownloadingLetter, setIsDownloadingLetter] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [previewEvidenceFile, setPreviewEvidenceFile] = useState<EvidenceFile | null>(null);
 
   const config = getCommodityMatrixConfig(
     inspection.facility.type,
@@ -380,10 +386,19 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
             {capa.evidenceFiles.length > 0 ? (
               <div className="space-y-1">
                 {capa.evidenceFiles.map((f, fIdx) => (
-                  <div key={`${f.id || 'ev'}-${fIdx}`} className="text-[10px] text-emerald-800 truncate font-semibold flex items-center gap-1 bg-emerald-50 px-1 py-0.5 rounded border border-emerald-100">
-                    <span>📄</span>
-                    <span className="truncate">{f.name}</span>
-                  </div>
+                  <button
+                    type="button"
+                    key={`${f.id || 'ev'}-${fIdx}`}
+                    onClick={() => setPreviewEvidenceFile(f)}
+                    className="w-full text-left text-[10px] text-emerald-900 hover:text-emerald-950 font-semibold flex items-center justify-between gap-1 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200 transition-colors cursor-pointer group shadow-2xs"
+                    title="Klik untuk membuka pratinjau berkas"
+                  >
+                    <span className="truncate flex items-center gap-1">
+                      <span>📄</span>
+                      <span className="truncate underline decoration-emerald-300">{f.name}</span>
+                    </span>
+                    <Eye className="w-2.5 h-2.5 text-emerald-700 opacity-60 group-hover:opacity-100 shrink-0" />
+                  </button>
                 ))}
               </div>
             ) : !capa.evidenceDriveUrl ? (
@@ -465,7 +480,7 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
               onClick={handleDownloadMatrixPdf}
               disabled={isDownloadingMatrix}
               className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 disabled:bg-emerald-900 text-white rounded-lg font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-              title="Unduh Lampiran Matriks CAPA resmi (Landscape PDF) untuk dilampirkan ke SRIKANDI"
+              title="Unduh Lampiran Matriks CAPA resmi format Microsoft Word (.doc) untuk dilampirkan ke SRIKANDI"
             >
               {isDownloadingMatrix ? (
                 <>
@@ -475,7 +490,7 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Unduh Matriks Lampiran (.pdf)</span>
+                  <span>Unduh Matriks Lampiran (.doc / Word)</span>
                 </>
               )}
             </button>
@@ -538,6 +553,18 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
             >
               <Printer className="w-3.5 h-3.5" />
             </button>
+
+            {onOpenFullPageMatrix && (
+              <button
+                type="button"
+                onClick={onOpenFullPageMatrix}
+                className="px-2.5 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                title="Buka Matriks Halaman Penuh (Bukan Pop-up)"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Layar Penuh</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -545,53 +572,71 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
       {/* Official Header Section (Formatted like Indonesian Government Document) */}
       <div className="p-4 sm:p-8 space-y-6">
         
-        {/* Document Title Header */}
+        {/* Document Title Header — Sesuai Format Lampiran Resmi BBPOM di Semarang */}
         {showHeaderMeta && (
-          <div className="text-center space-y-1 pb-4 border-b-2 border-slate-900">
-            <span className="text-[11px] font-bold tracking-widest text-slate-500 uppercase block">
-              Formulir Pemantauan & Evaluasi Tindak Lanjut BBPOM di Semarang
-            </span>
-            <h2 className="text-sm sm:text-base md:text-lg font-black tracking-tight uppercase text-slate-900 font-serif">
-              {config.title}
-            </h2>
-            <p className="text-xs text-slate-600 font-medium">
-              Acuan: {config.codeStandard} • Kode Unik Sesi: <strong className="font-mono text-emerald-800">{inspection.capaCode}</strong>
-            </p>
-          </div>
-        )}
-
-        {/* Metadata Block */}
-        {showHeaderMeta && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 text-xs border border-slate-200 bg-slate-50/70 p-4 rounded-xl">
-            <div className="space-y-1.5">
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">{config.headerFields[0]?.label || 'Nama Sarana'}</span>
-                <span className="font-bold text-slate-900">: {inspection.facility.name}</span>
-              </div>
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">{config.headerFields[1]?.label || 'Alamat'}</span>
-                <span className="text-slate-800">: {inspection.facility.address}</span>
-              </div>
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">Izin Sarana / NIB</span>
-                <span className="font-mono font-medium text-slate-800">: {inspection.facility.licenseNo}</span>
+          <div className="space-y-4">
+            {/* Blok Lampiran Kanan Atas */}
+            <div className="flex justify-end">
+              <div className="text-xs text-slate-800 leading-snug min-w-[280px]">
+                <div className="font-semibold">Lampiran</div>
+                <div>Surat Dinas {inspection.srikandiLetter.signerPosition || 'Plt. Kepala Balai Besar POM di Semarang'}</div>
+                <table className="border-collapse mt-0.5">
+                  <tbody>
+                    <tr>
+                      <td className="w-16 align-top">Nomor</td>
+                      <td className="w-3 align-top">:</td>
+                      <td className="font-medium">{inspection.srikandiLetter.letterNo}</td>
+                    </tr>
+                    <tr>
+                      <td className="align-top">Tanggal</td>
+                      <td className="align-top">:</td>
+                      <td>{formatIndonesianDate(inspection.srikandiLetter.issuedDate)}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">{config.headerFields[2]?.label || 'Tujuan Pemeriksaan'}</span>
-                <span className="text-slate-800">: {inspection.inspectionScope}</span>
-              </div>
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">{config.headerFields[3]?.label || 'Tanggal Pemeriksaan'}</span>
-                <span className="text-slate-800">: {formatIndonesianDate(inspection.inspectionDate)}</span>
-              </div>
-              <div className="flex">
-                <span className="w-44 text-slate-600 font-semibold">Surat SRIKANDI (TTE)</span>
-                <span className="font-mono text-slate-800">: {inspection.srikandiLetter.letterNo}</span>
-              </div>
+            {/* Judul Matriks */}
+            <div className="text-center pt-1">
+              <h2 className="text-sm sm:text-base font-extrabold tracking-tight uppercase text-slate-900">
+                {config.title}
+              </h2>
             </div>
+
+            {/* 4 Baris Identitas Sarana (Tanpa Izin Sarana / NIB & Tanpa Surat SRIKANDI TTE) */}
+            <table className="text-xs text-slate-900 border-collapse w-full">
+              <tbody>
+                <tr>
+                  <td className="w-56 py-0.5 font-medium text-slate-700 align-top whitespace-nowrap">
+                    {config.headerFields[0]?.label || 'Nama Sarana'}
+                  </td>
+                  <td className="w-3 py-0.5 align-top">:</td>
+                  <td className="py-0.5 font-bold text-slate-900 align-top">{inspection.facility.name}</td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-medium text-slate-700 align-top whitespace-nowrap">
+                    {config.headerFields[1]?.label || 'Alamat'}
+                  </td>
+                  <td className="py-0.5 align-top">:</td>
+                  <td className="py-0.5 text-slate-800 align-top">{inspection.facility.address}</td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-medium text-slate-700 align-top whitespace-nowrap">
+                    {config.headerFields[2]?.label || 'Tujuan Pemeriksaan'}
+                  </td>
+                  <td className="py-0.5 align-top">:</td>
+                  <td className="py-0.5 text-slate-800 align-top">{inspection.inspectionScope}</td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 font-medium text-slate-700 align-top whitespace-nowrap">
+                    {config.headerFields[3]?.label || 'Tanggal Pemeriksaan'}
+                  </td>
+                  <td className="py-0.5 align-top">:</td>
+                  <td className="py-0.5 text-slate-800 align-top">{formatIndonesianDate(inspection.inspectionDate)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -707,7 +752,16 @@ export const CommodityMatrixTable: React.FC<CommodityMatrixTableProps> = ({
           </div>
         )}
 
-      </div>
+            </div>
+
+      {/* Modal Pratinjau Dokumen & Foto Bukti CAPA pada Matriks */}
+      <EvidenceFilePreviewModal
+        isOpen={Boolean(previewEvidenceFile)}
+        onClose={() => setPreviewEvidenceFile(null)}
+        file={previewEvidenceFile}
+        facilityName={inspection.facility.name}
+        capaCode={inspection.capaCode}
+      />
     </div>
   );
 };

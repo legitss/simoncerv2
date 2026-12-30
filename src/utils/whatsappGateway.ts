@@ -1,3 +1,5 @@
+import { ConclusionCategoryConfig, substituteConclusionTemplate } from './conclusionCategories';
+
 export type WhatsAppProvider = 'FONNTE' | 'WASSENGER' | 'WABA_META' | 'CUSTOM_WEBHOOK';
 
 export interface WhatsAppGatewayConfig {
@@ -362,6 +364,61 @@ _BBPOM di Semarang - Melayani dengan Integritas_`;
   return sendWhatsAppMessage(inspection.facility.picPhone, message);
 }
 
+
+/**
+ * 1.c NOTIFIKASI HASIL KESIMPULAN PEMERIKSAAN DINAMIS KE SARANA
+ * Mengirim pesan WhatsApp berdasarkan template hasil kesimpulan yang dikonfigurasi admin.
+ * KHUSUS Penghentian Sementara (PSK) atau jika sendNotification = false, notifikasi otomatis dibatalkan!
+ */
+export async function sendConclusionCategoryNotification(
+  inspection: {
+    capaCode: string;
+    facility: { name: string; type: string; picName: string; picPhone: string };
+    srikandiLetter?: { letterNo: string; deadlineDate: string; deadlineDays: number; signerName: string; signerPosition: string; issuedDate?: string };
+    assignedOfficer?: { name: string; phone?: string; nip?: string };
+    leadAuditor: string;
+    findings: any[];
+  },
+  categoryConfig: ConclusionCategoryConfig
+): Promise<SendWaResult> {
+  const config = getGatewayConfig();
+  const targetPhone = inspection.facility.picPhone;
+
+  // 1. Cek apakah kategori ini mematikan notifikasi (Khusus Penghentian Sementara / PSK)
+  if (!categoryConfig.sendNotification) {
+    return {
+      success: false,
+      message: `Notifikasi WhatsApp dinonaktifkan khusus kategori: ${categoryConfig.name} (Tidak dikirimkan ke Sarana).`,
+      provider: config.provider,
+      targetPhone,
+    };
+  }
+
+  // 2. Cek apakah gateway aktif
+  if (!config.enabled || !config.notifyOnSrikandiLetter) {
+    return {
+      success: false,
+      message: 'Notifikasi Surat dinonaktifkan di pengaturan gateway.',
+      provider: config.provider,
+      targetPhone,
+    };
+  }
+
+  if (!targetPhone) {
+    return {
+      success: false,
+      message: 'Nomor telepon PIC sarana tidak tersedia.',
+      provider: config.provider,
+      targetPhone: '',
+    };
+  }
+
+  // 3. Susun isi pesan dari template dinamis kategori
+  const message = substituteConclusionTemplate(categoryConfig.waMessageTemplate, inspection as any);
+
+  return sendWhatsAppMessage(targetPhone, message);
+}
+
 /**
  * 1.a NOTIFIKASI SURAT HASIL PEMERIKSAAN MK (TIDAK PERLU KIRIM CAPA)
  * Mengirim notifikasi WhatsApp bahwa pemeriksaan selesai & memenuhi ketentuan, tanpa form/kewajiban CAPA.
@@ -406,6 +463,7 @@ _BBPOM di Semarang - Melayani dengan Integritas_`;
   return sendWhatsAppMessage(inspection.facility.picPhone, message);
 }
 
+
 /**
  * 1.b NOTIFIKASI PENUGASAN PETUGAS / EVALUATOR PIC
  * Mengirim notifikasi WhatsApp resmi ke Petugas Evaluator saat surat diterbitkan.
@@ -417,6 +475,7 @@ export async function sendOfficerAssignmentNotification(inspection: {
   assignedOfficer?: { name: string; phone?: string; nip?: string };
   leadAuditor: string;
   findings: any[];
+  teamMembers?: { id?: string; name: string; phone?: string; nip?: string }[];
 }): Promise<SendWaResult> {
   const config = getGatewayConfig();
   const officerPhone = inspection.assignedOfficer?.phone || '+6281277889911';
@@ -451,6 +510,34 @@ Mohon kesediaan Anda masuk ke Portal Petugas SIMONCER untuk memantau berkas perb
 ${trackingLink}
 
 _Terima kasih atas dedikasi dan profesionalitas Anda._`;
+
+  // Kirim notifikasi WhatsApp ke setiap Anggota Tim Pemeriksa / Evaluator Pendamping
+  if (inspection.teamMembers && inspection.teamMembers.length > 0) {
+    inspection.teamMembers.forEach((member) => {
+      if (member.phone && member.phone !== officerPhone) {
+        const memberMsg = `*PENUGASAN TIM PEMERIKSA / EVALUATOR PENDAMPING (SIMONCER)*
+*BBPOM DI SEMARANG*
+
+Yth. *${member.name}*${member.nip ? ` (NIP: ${member.nip})` : ''},
+
+Admin Balai telah menugaskan Anda sebagai *Anggota Tim Pemeriksa / Evaluator Pendamping* (Verifikator Utama: *${officerName}*) untuk verifikasi berkas CAPA sarana:
+• *Sarana:* *${inspection.facility.name}* (${inspection.facility.type})
+• *No. Surat SRIKANDI:* ${inspection.srikandiLetter.letterNo}
+• *Kode Unik CAPA:* *${inspection.capaCode}*
+• *Batas Waktu CAPA (SLA):* *${inspection.srikandiLetter.deadlineDate}*
+• *Jumlah Temuan:* ${inspection.findings.length} butir klausul
+
+Sesi audit ini telah terhubung langsung ke akun SIMONCER Anda pada filter *Tugas Saya Saja*:
+${trackingLink}
+
+_Terima kasih atas dedikasi dan profesionalitas Anda._`;
+
+        sendWhatsAppMessage(member.phone, memberMsg).catch((err) => {
+          console.warn(`Gagal mengirim WA ke anggota tim ${member.name}:`, err);
+        });
+      }
+    });
+  }
 
   return sendWhatsAppMessage(officerPhone, message);
 }

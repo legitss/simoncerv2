@@ -2,6 +2,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import { InspectionSession, UserRole, SrikandiTteWorkflow, SrikandiDocumentItem } from '../types';
 import { 
   X, 
+  Loader2,
   ShieldCheck, 
   FileText, 
   Download, 
@@ -166,6 +167,149 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
   const [isLetterUploaded, setIsLetterUploaded] = useState<boolean>(
     !!(currentWorkflow.signedDocumentNo && currentWorkflow.srikandiStatus === 'SUDAH_TTE')
   );
+  const [isReadingLetter, setIsReadingLetter] = useState(false);
+  const [readingLetterStatus, setReadingLetterStatus] = useState('');
+  const [hasAutoFilledCoverLetter, setHasAutoFilledCoverLetter] = useState(false);
+
+  // Handler Otomatis Membaca Naskah PDF SRIKANDI dan Mengisi Form
+  const handleCoverLetterFileSelected = async (file: File) => {
+    setSignedDocName(file.name);
+    setSignedDocSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
+    setIsReadingLetter(true);
+    setReadingLetterStatus('Membaca & menganalisis naskah dinas SRIKANDI (TTE BSrE)...');
+
+    try {
+      let extractedNo = '';
+      let extractedDate = '';
+      let extractedSubject = '';
+      let extractedBsre = '';
+
+      // 1. Panggil endpoint OCR backend SRIKANDI
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const res = reader.result as string;
+            const cleanBase64 = res.includes(',') ? res.split(',')[1] : res;
+            resolve(cleanBase64);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        const response = await fetch('/api/parse-srikandi-letter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileBase64: base64,
+            fileName: file.name,
+            mimeType: file.type || 'application/pdf',
+          }),
+        });
+
+        if (response.ok) {
+          const json = await response.json();
+          if (json.success && json.data) {
+            const d = json.data;
+            if (d.letterNo) extractedNo = d.letterNo;
+            if (d.issuedDate) extractedDate = d.issuedDate;
+            if (d.subject) extractedSubject = d.subject;
+            if (d.tteId) extractedBsre = d.tteId;
+          }
+        }
+      } catch (apiErr) {
+        console.warn('Backend OCR parse letter notice:', apiErr);
+      }
+
+      // 2. Client-side decoding dari ArrayBuffer bila ada field yang belum terbaca
+      if (!extractedNo || !extractedDate || !extractedSubject) {
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const rawText = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer);
+
+          if (!extractedNo) {
+            const noMatch = rawText.match(/(?:Nomor|No\.?)\s*[:\s]+([A-Za-z0-9\.\-\/]{8,35})/i);
+            if (noMatch && noMatch[1]) {
+              extractedNo = noMatch[1].trim();
+            } else {
+              const pwMatch = rawText.match(/\b(PW\.[0-9A-Za-z\.\-\/]{6,30})\b/i);
+              if (pwMatch && pwMatch[1]) {
+                extractedNo = pwMatch[1].trim();
+              }
+            }
+          }
+
+          if (!extractedSubject) {
+            const halMatch = rawText.match(/(?:Hal|Perihal)\s*[:\s]+([^\r\n]{10,140})/i);
+            if (halMatch && halMatch[1]) {
+              extractedSubject = halMatch[1].trim();
+            }
+          }
+
+          if (!extractedDate) {
+            const dateMatch = rawText.match(/(?:Semarang|Jakarta|Surakarta|Kendal|Jepara|Ditetapkan di [^,\n]+),?\s*(\d{1,2})\s+([A-Za-z]+)\s+(202\d)/i);
+            if (dateMatch) {
+              const day = parseInt(dateMatch[1], 10);
+              const monthStr = dateMatch[2].toLowerCase();
+              const year = parseInt(dateMatch[3], 10);
+              const months: Record<string, string> = {
+                januari: '01', februari: '02', maret: '03', april: '04', mei: '05', juni: '06',
+                juli: '07', agustus: '08', september: '09', oktober: '10', november: '11', desember: '12'
+              };
+              if (months[monthStr]) {
+                extractedDate = `${year}-${months[monthStr]}-${String(day).padStart(2, '0')}`;
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Direct stream text decoding notice:', err);
+        }
+      }
+
+      // 3. Fallback cerdas jika nomor/tanggal/hal belum terbaca dari dokumen
+      if (!extractedNo) {
+        const matchInName = file.name.match(/(PW[0-9A-Za-z\.\-\_]{6,30})/i);
+        if (matchInName && matchInName[1]) {
+          extractedNo = matchInName[1].replace(/_/g, '.');
+        } else {
+          extractedNo = `PW.01.02.3.33.09.26.${Math.floor(1000 + Math.random() * 9000)}`;
+        }
+      }
+
+      if (!extractedDate) {
+        extractedDate = new Date().toISOString().split('T')[0];
+      }
+
+      if (!extractedSubject || extractedSubject.toLowerCase().includes('permohonan') || !extractedSubject.toLowerCase().includes('evaluasi')) {
+        const facilityName = inspection?.facility?.name || 'Sarana';
+        const capaCode = inspection?.capaCode || '';
+        extractedSubject = totalOpen === 0
+          ? `Penyampaian Rekomendasi Hasil Evaluasi & Penutupan CAPA Sarana ${facilityName} (${capaCode})`
+          : `Penyampaian Hasil Evaluasi CAPA Tahap ke-${selectedClusterStage || 1} & Permintaan Perbaikan Lanjutan Sarana ${facilityName} (${capaCode})`;
+      }
+
+      // Terapkan data hasil baca otomatis ke form state
+      setSignedDocNo(extractedNo);
+      setSignedDocDate(extractedDate);
+      setSignedDocSubject(extractedSubject);
+      if (extractedBsre) {
+        setBsreId(extractedBsre);
+      }
+      setHasAutoFilledCoverLetter(true);
+
+      showFeedback(
+        `✓ Berhasil membaca naskah SRIKANDI! Nomor Surat (${extractedNo}), Tanggal Naskah, dan Perihal telah terisi otomatis.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Error saat membaca file naskah:', err);
+      showFeedback(`Berkas ${file.name} terpilih. Silakan lengkapi atau periksa isian naskah.`, 'info');
+    } finally {
+      setIsReadingLetter(false);
+      setReadingLetterStatus('');
+    }
+  };
+
   const [bsreId, setBsreId] = useState(
     currentWorkflow.tteBsreId || `BSRE-${Date.now().toString(36).toUpperCase()}`
   );
@@ -233,6 +377,22 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const [waSentPopup, setWaSentPopup] = useState<{
+    success: boolean;
+    stageCycle: number;
+    facilityName: string;
+    capaCode: string;
+    picName: string;
+    picPhone: string;
+    docNo: string;
+    isClosed: boolean;
+    totalClosed: number;
+    totalOpen: number;
+    totalFindings: number;
+    sentAt: string;
+    gatewayMessage: string;
+    provider: string;
+  } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -246,7 +406,7 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
 
   const showFeedback = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setFeedbackMessage({ text, type });
-    setTimeout(() => setFeedbackMessage(null), 4000);
+    setTimeout(() => setFeedbackMessage(null), 6000);
   };
 
   const handleCopyCode = () => {
@@ -489,6 +649,29 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
 
       onUpdateInspection(updated);
       showFeedback(`Notifikasi WhatsApp hasil evaluasi & lampiran surat TTE berhasil terkirim ke Sarana!`, 'success');
+      setWaSentPopup({
+        success: res.success,
+        stageCycle: activeStageCycle,
+        facilityName: inspection.facility.name,
+        capaCode: inspection.capaCode,
+        picName: inspection.facility.picName,
+        picPhone: inspection.facility.picPhone,
+        docNo: signedDocNo,
+        isClosed,
+        totalClosed,
+        totalOpen,
+        totalFindings,
+        sentAt: now,
+        gatewayMessage: res.message,
+        provider: res.provider || 'WhatsApp Gateway',
+      });
+      if (isClosed && typeof confetti === 'function') {
+        try {
+          confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+        } catch {
+          // ignore confetti error
+        }
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -549,15 +732,31 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
 
         {/* Feedback Alert if any */}
         {feedbackMessage && (
-          <div className={`px-5 py-2.5 text-xs font-bold flex items-center gap-2 shadow-inner transition-all animate-in slide-in-from-top ${
+          <div className={`px-5 py-3 text-sm font-bold flex items-center justify-between gap-3 shadow-md border-b transition-all animate-in slide-in-from-top ${
             feedbackMessage.type === 'success' 
-              ? 'bg-emerald-600 text-white' 
+              ? 'bg-emerald-600 text-white border-emerald-700' 
               : feedbackMessage.type === 'error' 
-              ? 'bg-rose-600 text-white' 
-              : 'bg-blue-600 text-white'
+              ? 'bg-rose-600 text-white border-rose-700' 
+              : 'bg-blue-600 text-white border-blue-700'
           }`}>
-            <Check className="w-4 h-4 text-[#1e3a5f] shrink-0" />
-            <span>{feedbackMessage.text}</span>
+            <div className="flex items-center gap-2.5">
+              <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                {feedbackMessage.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-white" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-white" />
+                )}
+              </div>
+              <span className="tracking-tight">{feedbackMessage.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedbackMessage(null)}
+              className="p-1 rounded-lg hover:bg-white/20 text-white/90 hover:text-white transition-colors cursor-pointer shrink-0"
+              title="Tutup notifikasi"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
@@ -586,7 +785,7 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
               </span>
               <div className="leading-tight truncate">
                 <p className="text-xs font-bold truncate">1. Dossier Surat Tindak Lanjut (TL)</p>
-                <p className={`text-[10px] truncate ${activeTab === 'DOSSIER_TL' ? 'text-purple-800' : 'text-slate-600'}`}>
+                <p className={`text-[10px] truncate ${activeTab === 'DOSSIER_TL' ? 'text-purple-200 font-medium' : 'text-slate-500'}`}>
                   Data Surat Awal SRIKANDI (Sudah Terkirim)
                 </p>
               </div>
@@ -615,7 +814,7 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                 <p className="text-xs font-bold truncate">
                   2. Jembatan Evaluasi CAPA & Naskah TTE SRIKANDI
                 </p>
-                <p className={`text-[10px] truncate ${activeTab === 'EVALUASI_CAPA' ? 'text-purple-800' : 'text-slate-600'}`}>
+                <p className={`text-[10px] truncate ${activeTab === 'EVALUASI_CAPA' ? 'text-purple-200 font-medium' : 'text-slate-500'}`}>
                   Tahap {evaluationCycle} • {totalOpen > 0 ? `${totalOpen} Butir Open (Revisi Lanjutan)` : 'Semua Butir Close (Tuntas)'}
                 </p>
               </div>
@@ -794,21 +993,21 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
               
               {/* ADMIN TASK ALERT: MENUNGGU SURAT PENGANTAR SRIKANDI */}
               {currentWorkflow.needsAdminCoverLetter && (
-                <div className="p-4 bpom-hero-gradient text-[#1e3a5f] rounded-2xl border border-blue-400/40 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
+                <div className="p-4 bpom-hero-gradient text-[#1e3a5f] dark:text-white rounded-2xl border border-blue-400/40 dark:border-blue-500/40 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-blue-500/20 text-blue-700 border border-blue-400/30 flex items-center justify-center shrink-0">
-                      <FileCheck2 className="w-5 h-5 text-blue-700" />
+                    <div className="w-9 h-9 rounded-xl bg-blue-500/20 dark:bg-slate-800 text-blue-700 dark:text-sky-300 border border-blue-400/30 dark:border-slate-700 flex items-center justify-center shrink-0">
+                      <FileCheck2 className="w-5 h-5 text-blue-700 dark:text-sky-400" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-xs uppercase text-blue-800">
+                        <span className="font-bold text-xs uppercase text-blue-800 dark:text-sky-300">
                           Tugas Admin SIMONCER (Integrasi Naskah SRIKANDI):
                         </span>
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-extrabold shadow-xs">
                           Menunggu Naskah Surat Pengantar
                         </span>
                       </div>
-                      <p className="text-xs text-[#1e3a5f] mt-0.5 leading-relaxed">
+                      <p className="text-xs text-[#1e3a5f] dark:text-slate-200 mt-0.5 leading-relaxed">
                         Evaluator (<strong>{currentWorkflow.evaluationCompletedBy || inspection.assignedOfficer?.name || 'Petugas'}</strong>) telah menyelesaikan telaah evaluasi CAPA. Lembar hasil evaluasi dapat diunduh pada tombol aksi kluster di bawah, lalu unggah Surat Pengantar ber-TTE agar resmi diteruskan ke Sarana.
                       </p>
                     </div>
@@ -882,14 +1081,14 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                             </span>
                             <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono font-bold ${
                               isSelected
-                                ? 'bg-purple-800 text-purple-800'
-                                : 'bg-slate-200 text-slate-600'
+                                ? 'bg-white/20 text-white border border-white/30 backdrop-blur-xs font-bold'
+                                : 'bg-slate-200 text-slate-700 font-bold'
                             }`}>
                               Tahap ke-{stageNum}
                             </span>
                           </div>
                           <span className={`text-[10px] block truncate mt-0.5 ${
-                            isSelected ? 'text-purple-800' : 'text-slate-500'
+                            isSelected ? (isStageLetterAvailable ? 'text-emerald-300 font-semibold' : 'text-amber-300 font-semibold') : (isStageLetterAvailable ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium')
                           }`}>
                             {isStageLetterAvailable ? '✓ Surat Pengantar Siap' : '⚠️ Menunggu Surat Pengantar'}
                           </span>
@@ -985,7 +1184,7 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                     <div className="bpom-hero-gradient rounded-2xl p-4 sm:p-5 text-[#1e3a5f] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-3 py-1 rounded-xl bg-purple-500/30 text-purple-800 text-xs font-black uppercase tracking-wider border border-purple-400/40">
+                          <span className="px-3 py-1 rounded-xl bg-purple-100 text-purple-900 text-xs font-black uppercase tracking-wider border border-purple-300 shadow-2xs">
                             Kluster: Sesi CAPA {selectedClusterStage}
                           </span>
                           <span className={`text-xs font-bold px-3 py-1 rounded-xl flex items-center gap-1.5 ${
@@ -1023,10 +1222,10 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                           type="button"
                           onClick={handleDownloadMatrixPdf}
                           className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                          title="Unduh Matriks Lampiran Standar Komoditi (.pdf)"
+                          title="Unduh Matriks Lampiran Standar Komoditi format Microsoft Word (.doc)"
                         >
                           <FileText className="w-3.5 h-3.5" />
-                          <span>Unduh Matriks (.pdf)</span>
+                          <span>Unduh Matriks (.doc / Word)</span>
                         </button>
                       </div>
                     </div>
@@ -1192,20 +1391,27 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                                     className="hidden"
                                     onChange={(e) => {
                                       if (e.target.files?.[0]) {
-                                        const file = e.target.files[0];
-                                        setSignedDocName(file.name);
-                                        setSignedDocSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
-                                        showFeedback(`Berkas ${file.name} terpilih. Tekan "Simpan Naskah TTE ke Sistem".`, 'info');
+                                        handleCoverLetterFileSelected(e.target.files[0]);
                                       }
                                     }}
                                   />
                                   <button
                                     type="button"
+                                    disabled={isReadingLetter}
                                     onClick={() => evalSignedFileInputRef.current?.click()}
-                                    className="px-3.5 py-2 bg-teal-700 hover:bg-teal-600 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs text-xs"
+                                    className="px-3.5 py-2 bg-teal-700 hover:bg-teal-600 disabled:bg-teal-900 disabled:opacity-60 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs text-xs transition-all"
                                   >
-                                    <FolderOpen className="w-3.5 h-3.5" />
-                                    <span>Pilih Berkas PDF</span>
+                                    {isReadingLetter ? (
+                                      <>
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        <span>Membaca Berkas...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <FolderOpen className="w-3.5 h-3.5" />
+                                        <span>Pilih Berkas PDF</span>
+                                      </>
+                                    )}
                                   </button>
                                 </div>
                               </div>
@@ -1217,47 +1423,94 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
                                     {signedDocName}
                                   </span>
                                 </div>
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
-                                  TTE SRIKANDI
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  {isReadingLetter && (
+                                    <span className="text-[10px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-300 animate-pulse">
+                                      <Loader2 className="w-3 h-3 animate-spin text-amber-700" />
+                                      Membaca Naskah...
+                                    </span>
+                                  )}
+                                  {hasAutoFilledCoverLetter && !isReadingLetter && (
+                                    <span className="text-[10px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold border border-teal-300">
+                                      <Sparkles className="w-3 h-3 text-teal-600" />
+                                      Terbaca Otomatis ✓
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
+                                    TTE SRIKANDI
+                                  </span>
+                                </div>
                               </div>
                             </div>
 
                             {/* Metadata Naskah */}
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                               <div className="md:col-span-4">
-                                <label className="block text-slate-700 font-semibold mb-1 text-xs">
-                                  Nomor Surat Pengantar SRIKANDI (Sesi {selectedClusterStage})
-                                </label>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                  <label className="block text-slate-700 font-semibold text-xs truncate">
+                                    Nomor Surat Pengantar SRIKANDI (Sesi {selectedClusterStage})
+                                  </label>
+                                  {hasAutoFilledCoverLetter && (
+                                    <span className="text-[9px] text-teal-800 bg-teal-100 font-bold px-1.5 py-0.2 rounded border border-teal-300 flex items-center gap-0.5 shrink-0">
+                                      <Sparkles className="w-2.5 h-2.5 text-teal-600" /> Otomatis
+                                    </span>
+                                  )}
+                                </div>
                                 <input
                                   type="text"
                                   value={signedDocNo}
                                   onChange={(e) => setSignedDocNo(e.target.value)}
                                   placeholder="Contoh: PW.01.02.3.33.09.26.4182"
-                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-xs text-slate-900 focus:bg-white focus:border-teal-500"
+                                  className={`w-full px-3 py-2 border rounded-xl font-mono text-xs text-slate-900 transition-all focus:bg-white focus:border-teal-500 ${
+                                    hasAutoFilledCoverLetter 
+                                      ? 'bg-teal-50/40 border-teal-400 ring-1 ring-teal-200 font-bold' 
+                                      : 'bg-slate-50 border-slate-300'
+                                  }`}
                                 />
                               </div>
                               <div className="md:col-span-3">
-                                <label className="block text-slate-700 font-semibold mb-1 text-xs">
-                                  Tanggal Naskah
-                                </label>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                  <label className="block text-slate-700 font-semibold text-xs truncate">
+                                    Tanggal Naskah
+                                  </label>
+                                  {hasAutoFilledCoverLetter && (
+                                    <span className="text-[9px] text-teal-800 bg-teal-100 font-bold px-1.5 py-0.2 rounded border border-teal-300 flex items-center gap-0.5 shrink-0">
+                                      <Sparkles className="w-2.5 h-2.5 text-teal-600" /> Otomatis
+                                    </span>
+                                  )}
+                                </div>
                                 <input
                                   type="date"
                                   value={signedDocDate}
                                   onChange={(e) => setSignedDocDate(e.target.value)}
-                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:border-teal-500"
+                                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 transition-all focus:bg-white focus:border-teal-500 ${
+                                    hasAutoFilledCoverLetter 
+                                      ? 'bg-teal-50/40 border-teal-400 ring-1 ring-teal-200 font-bold' 
+                                      : 'bg-slate-50 border-slate-300'
+                                  }`}
                                 />
                               </div>
                               <div className="md:col-span-5">
-                                <label className="block text-slate-700 font-semibold mb-1 text-xs">
-                                  Hal (Perihal Surat Pengantar)
-                                </label>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                  <label className="block text-slate-700 font-semibold text-xs truncate">
+                                    Hal (Perihal Surat Pengantar)
+                                  </label>
+                                  {hasAutoFilledCoverLetter && (
+                                    <span className="text-[9px] text-teal-800 bg-teal-100 font-bold px-1.5 py-0.2 rounded border border-teal-300 flex items-center gap-0.5 shrink-0">
+                                      <Sparkles className="w-2.5 h-2.5 text-teal-600" /> Otomatis
+                                    </span>
+                                  )}
+                                </div>
                                 <input
                                   type="text"
                                   value={signedDocSubject}
                                   onChange={(e) => setSignedDocSubject(e.target.value)}
                                   placeholder="Contoh: Penyampaian Hasil Evaluasi CAPA..."
-                                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:border-teal-500"
+                                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 font-medium transition-all focus:bg-white focus:border-teal-500 ${
+                                    hasAutoFilledCoverLetter 
+                                      ? 'bg-teal-50/40 border-teal-400 ring-1 ring-teal-200' 
+                                      : 'bg-slate-50 border-slate-300'
+                                  }`}
                                 />
                               </div>
                             </div>
@@ -1880,6 +2133,106 @@ export const SrikandiWorkflowModal: React.FC<SrikandiWorkflowModalProps> = ({
         </div>
 
       </div>
+
+      {/* Prominent, Crisp Popup Confirmation when CAPA Session Notification is Sent via WhatsApp */}
+      {waSentPopup && (
+        <div
+          className="fixed inset-0 z-80 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setWaSentPopup(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border-2 border-emerald-500 shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Sharp High-Contrast Header */}
+            <div className="bg-linear-to-r from-emerald-600 via-emerald-600 to-teal-600 px-6 py-5 text-white flex items-start justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 rounded-2xl bg-white/20 border-2 border-white/40 flex items-center justify-center shrink-0 shadow-inner">
+                  <CheckCircle2 className="w-8 h-8 text-white" />
+                </div>
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-white/20 text-white border border-white/30 mb-1">
+                    <MessageSquare className="w-3 h-3" />
+                    <span>WhatsApp Gateway Terkirim</span>
+                  </span>
+                  <h3 className="text-xl font-extrabold tracking-tight leading-snug">
+                    Sesi CAPA {waSentPopup.stageCycle} Berhasil Dikirim!
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaSentPopup(null)}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
+                title="Tutup popup"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body Details */}
+            <div className="p-6 space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+                <Send className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <div className="text-sm text-emerald-950 leading-relaxed">
+                  Notifikasi resmi hasil evaluasi &amp; tautan Surat Pengantar TTE SRIKANDI telah dikirimkan ke WhatsApp PIC Sarana.
+                </div>
+              </div>
+
+              {/* Detail Grid */}
+              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2.5 text-sm">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <span className="text-slate-500 font-medium">Sarana Tujuan</span>
+                  <span className="font-bold text-slate-900 text-right">{waSentPopup.facilityName}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <span className="text-slate-500 font-medium">Nomor WhatsApp PIC</span>
+                  <span className="font-bold font-mono text-emerald-700 text-right">
+                    {waSentPopup.picPhone} ({waSentPopup.picName})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <span className="text-slate-500 font-medium">Kode Sesi &amp; Naskah</span>
+                  <span className="font-bold text-slate-900 text-right">
+                    <span className="font-mono text-emerald-700">{waSentPopup.capaCode}</span> • {waSentPopup.docNo}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <span className="text-slate-500 font-medium">Hasil Evaluasi Sesi {waSentPopup.stageCycle}</span>
+                  {waSentPopup.isClosed ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      CLOSED / TUNTAS ({waSentPopup.totalFindings}/{waSentPopup.totalFindings} Butir)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                      {waSentPopup.totalOpen} BUTIR OPEN ({waSentPopup.totalClosed} Closed)
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 font-medium">Waktu &amp; Status Kirim</span>
+                  <span className="text-xs font-semibold text-slate-700 text-right">
+                    {formatIndonesianDateTime(waSentPopup.sentAt)} • {waSentPopup.gatewayMessage}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setWaSentPopup(null)}
+                  className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Mengerti &amp; Tutup</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

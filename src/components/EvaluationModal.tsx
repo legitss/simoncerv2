@@ -1,5 +1,6 @@
+import { EvidenceFilePreviewModal } from './EvidenceFilePreviewModal';
 import React, { useState, useMemo, useEffect } from 'react';
-import { InspectionSession, EvaluationReport, InspectionStatus, CapaItemEvaluation, UserRole } from '../types';
+import { InspectionSession, EvaluationReport, InspectionStatus, CapaItemEvaluation, UserRole, AuthAccount, EvidenceFile } from '../types';
 import { 
   X, 
   ArrowLeft,
@@ -23,7 +24,8 @@ import {
   Info,
   ExternalLink,
   Download,
-  Save
+  Save,
+  Eye
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sendCapaEvaluatedNotification } from '../utils/whatsappGateway';
@@ -37,6 +39,7 @@ interface EvaluationModalProps {
   onSubmitEvaluation: (updatedInspection: InspectionSession) => void;
   onOpenSrikandiWorkflow?: (inspection: InspectionSession) => void;
   currentRole?: UserRole;
+  currentUser?: AuthAccount | null;
 }
 
 export const EvaluationModal: React.FC<EvaluationModalProps> = ({
@@ -46,13 +49,28 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
   onSubmitEvaluation,
   onOpenSrikandiWorkflow,
   currentRole = 'PETUGAS_EVALUATOR',
+  currentUser,
 }) => {
-  const [evaluatorName, setEvaluatorName] = useState(
-    inspection.assignedOfficer?.name || inspection.leadAuditor || 'apt. Bambang Wicaksono, M.Biomed'
-  );
-  const [evaluatorNip, setEvaluatorNip] = useState(
-    inspection.assignedOfficer?.nip || '198004122005011002'
-  );
+  const activeUserEvaluatorName = (currentRole === 'PETUGAS_EVALUATOR' && currentUser?.name)
+    ? currentUser.name
+    : (inspection.assignedOfficer?.name || inspection.leadAuditor || 'apt. Bambang Wicaksono, M.Biomed');
+
+  const activeUserEvaluatorNip = (currentRole === 'PETUGAS_EVALUATOR' && currentUser?.nip)
+    ? currentUser.nip
+    : (inspection.assignedOfficer?.nip || '198004122005011002');
+
+  const [evaluatorName, setEvaluatorName] = useState(activeUserEvaluatorName);
+  const [evaluatorNip, setEvaluatorNip] = useState(activeUserEvaluatorNip);
+
+  useEffect(() => {
+    if (currentRole === 'PETUGAS_EVALUATOR' && currentUser?.name) {
+      setEvaluatorName(currentUser.name);
+      if (currentUser.nip) setEvaluatorNip(currentUser.nip);
+    } else {
+      setEvaluatorName(inspection.assignedOfficer?.name || inspection.leadAuditor || 'apt. Bambang Wicaksono, M.Biomed');
+      setEvaluatorNip(inspection.assignedOfficer?.nip || '198004122005011002');
+    }
+  }, [currentUser, inspection, currentRole]);
   const [reportNo, setReportNo] = useState(
     inspection.evaluationReport?.reportNo ||
       `BA-EVAL/CAPA/2026/${Math.floor(1000 + Math.random() * 9000)}`
@@ -88,6 +106,7 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
   });
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [previewEvidenceFile, setPreviewEvidenceFile] = useState<EvidenceFile | null>(null);
 
   // ==========================================
   // AUTOMATIC IDENTIFICATION OF SESSION STATUS
@@ -238,13 +257,14 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
       triggerEvent: 'STATUS_EVALUASI_UPDATE' as const,
     };
 
+    const isCrossReview = inspection.assignedOfficer?.name && inspection.assignedOfficer.name !== evaluatorName;
     const newAuditLog = {
       id: `LOG-${Date.now()}`,
       action: `Evaluator Memperbarui Status Evaluasi (${targetStatus})`,
       actor: evaluatorName,
       role: 'Petugas' as const,
       timestamp: nowStr,
-      details: `Evaluator ${evaluatorName} menetapkan hasil telaah CAPA: ${statusSummary.closeCount} butir Close, ${statusSummary.openCount} butir Open. Status sesi otomatis ditetapkan sebagai: ${targetStatus}. Berkas evaluasi: ${docName}. Lembar hasil evaluasi diteruskan ke antrean Admin untuk naskah dinas SRIKANDI.`,
+      details: `Evaluator ${evaluatorName}${isCrossReview ? ` (Cross-Review sesi penugasan ${inspection.assignedOfficer?.name})` : ''} menetapkan hasil telaah CAPA: ${statusSummary.closeCount} butir Close, ${statusSummary.openCount} butir Open. Status sesi otomatis ditetapkan sebagai: ${targetStatus}. Berkas evaluasi: ${docName}. Lembar hasil evaluasi diteruskan ke antrean Admin untuk naskah dinas SRIKANDI.`,
       badgeType:
         targetStatus === 'SELESAI_CLOSED'
           ? ('success' as const)
@@ -384,9 +404,16 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
             </span>
           </div>
           {inspection.assignedOfficer && (
-            <span className="font-semibold text-[11px] bg-purple-200/60 px-2 py-0.5 rounded border border-purple-300">
-              PIC: {inspection.assignedOfficer.name} ({inspection.assignedOfficer.phone})
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-semibold text-[11px] bg-purple-200/60 text-purple-950 px-2 py-0.5 rounded border border-purple-300">
+                PIC Penugasan: {inspection.assignedOfficer.name}
+              </span>
+              {evaluatorName && evaluatorName !== inspection.assignedOfficer.name && (
+                <span className="font-bold text-[11px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded border border-emerald-300">
+                  Ditelaah Oleh: {evaluatorName} (Cross-Review / Bantuan Telaah)
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -748,14 +775,17 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                               {f.capa?.evidenceFiles && f.capa.evidenceFiles.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5">
                                   {f.capa.evidenceFiles.map((file, fIdx) => (
-                                    <span
+                                    <button
+                                      type="button"
                                       key={`${file.id || 'ev'}-${fIdx}`}
-                                      className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-900 border border-emerald-300 rounded text-[11px] font-mono font-medium"
+                                      onClick={() => setPreviewEvidenceFile(file)}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 hover:border-emerald-500 rounded text-[11px] font-mono font-medium transition-all cursor-pointer shadow-xs group"
+                                      title="Klik untuk membuka dan mempratinjau berkas bukti ini"
                                     >
-                                      <FileText className="w-3 h-3 text-emerald-600 shrink-0" />
-                                      <span className="truncate max-w-[180px]">{file.name}</span>
+                                      <Eye className="w-3 h-3 text-emerald-600 group-hover:scale-110 transition-transform shrink-0" />
+                                      <span className="truncate max-w-[170px] underline decoration-emerald-400/60 underline-offset-2">{file.name}</span>
                                       <span className="text-[10px] text-emerald-700">({file.size})</span>
-                                    </span>
+                                    </button>
                                   ))}
                                 </div>
                               )}
@@ -937,7 +967,15 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
+            {/* Modal Pratinjau Dokumen & Foto Bukti CAPA untuk Petugas Evaluator */}
+      <EvidenceFilePreviewModal
+        isOpen={Boolean(previewEvidenceFile)}
+        onClose={() => setPreviewEvidenceFile(null)}
+        file={previewEvidenceFile}
+        facilityName={inspection.facility.name}
+        capaCode={inspection.capaCode}
+      />
     </div>
+  </div>
   );
 };

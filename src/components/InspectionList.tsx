@@ -21,7 +21,8 @@ import {
   Download,
   UserCheck,
   Flame,
-  Table
+  Table,
+  Trash2
 } from 'lucide-react';
 import { 
   formatIndonesianDate, 
@@ -44,6 +45,8 @@ interface InspectionListProps {
   onOpenEvaluation: (inspection: InspectionSession) => void;
   onOpenNotificationPreview: (inspection: InspectionSession) => void;
   onOpenSrikandiWorkflow?: (inspection: InspectionSession) => void;
+  onDeleteInspection?: (id: string) => void;
+  onClearAllInspections?: () => void;
   activeFilter: string;
   onFilterChange: (filter: string) => void;
   hideOfficerBanner?: boolean;
@@ -62,6 +65,8 @@ export const InspectionList: React.FC<InspectionListProps> = ({
   onOpenEvaluation,
   onOpenNotificationPreview,
   onOpenSrikandiWorkflow,
+  onDeleteInspection,
+  onClearAllInspections,
   activeFilter,
   onFilterChange,
   hideOfficerBanner = false,
@@ -71,6 +76,8 @@ export const InspectionList: React.FC<InspectionListProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | FindingCategory>('ALL');
   const [viewMode, setViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [deletingInspection, setDeletingInspection] = useState<InspectionSession | null>(null);
+  const [showClearAllModal, setShowClearAllModal] = useState(false);
 
   // Total unevaluated count among displayed inspections
   const unevaluatedCount = inspections.filter(isCapaPendingEvaluation).length;
@@ -152,21 +159,21 @@ export const InspectionList: React.FC<InspectionListProps> = ({
     <div className="space-y-4">
       {/* Officer / Evaluator Specific Context Banner */}
       {!hideOfficerBanner && currentRole === 'PETUGAS_EVALUATOR' && currentUser && (
-        <div className="p-4 bpom-hero-gradient text-[#1e3a5f] rounded-2xl border border-emerald-500/30 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="p-4 bpom-hero-gradient text-[#1e3a5f] dark:text-white rounded-2xl border border-emerald-500/30 dark:border-emerald-500/40 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/90 text-emerald-700 border border-emerald-300 shadow-2xs flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-white/90 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-slate-700 shadow-2xs flex items-center justify-center shrink-0">
               <UserCheck className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-extrabold text-sm text-[#1e3a5f]">
+                <h3 className="font-extrabold text-sm text-[#1e3a5f] dark:text-white">
                   Portal Tugas Evaluator: {currentUser.name}
                 </h3>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 border border-emerald-500/40 font-semibold">
                   NIP. {currentUser.nip || '-'}
                 </span>
               </div>
-              <p className="text-xs text-slate-700 font-medium mt-0.5 leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-slate-200 font-medium mt-0.5 leading-relaxed">
                 {isOfficerFiltered !== false 
                   ? 'Menampilkan daftar CAPA di mana Anda ditunjuk sebagai Penanggung Jawab / Lead Auditor PIC.'
                   : 'Menampilkan seluruh CAPA se-Balai Besar POM.'}
@@ -206,10 +213,10 @@ export const InspectionList: React.FC<InspectionListProps> = ({
 
       {/* Admin Specific SRIKANDI Action Alert Banner */}
       {(currentRole === 'ADMIN' || currentRole === 'SUPERVISOR') && pendingAdminCoverLetterCount > 0 && (
-        <div className="p-4 bpom-hero-gradient text-[#1e3a5f] rounded-2xl border border-blue-400/40 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
+        <div className="p-4 bpom-hero-gradient text-[#1e3a5f] dark:text-white rounded-2xl border border-blue-400/40 dark:border-blue-500/40 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/90 text-blue-700 border border-blue-300 shadow-2xs flex items-center justify-center shrink-0">
-              <FileCheck2 className="w-5 h-5 text-blue-700" />
+            <div className="w-10 h-10 rounded-xl bg-white/90 dark:bg-slate-800 text-blue-700 dark:text-sky-300 border border-blue-300 dark:border-slate-700 shadow-2xs flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-5 h-5 text-blue-700 dark:text-sky-400" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -396,6 +403,17 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                 </button>
               </span>
             )}
+            {currentRole === 'ADMIN' && inspections.length > 0 && onClearAllInspections && (
+              <button
+                onClick={() => setShowClearAllModal(true)}
+                type="button"
+                className="text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-900/60 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Hapus seluruh sesi pemeriksaan CAPA (Khusus Admin)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Kosongkan Sesi</span>
+              </button>
+            )}
           </div>
 
           {(searchQuery || facilityTypeFilter !== 'ALL' || categoryFilter !== 'ALL' || activeFilter !== 'ALL') && (
@@ -481,6 +499,19 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                           <Copy className="w-3.5 h-3.5" />
                         )}
                       </button>
+                      {currentRole === 'ADMIN' && onDeleteInspection && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeletingInspection(inspection);
+                          }}
+                          type="button"
+                          title="Hapus sesi pemeriksaan ini (Admin)"
+                          className="p-1.5 rounded-lg text-rose-600 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-400 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
                     {/* Status Pill & Distinct Unevaluated Badge */}
@@ -579,7 +610,7 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                       <span className="text-slate-500">Batas Waktu (SLA):</span>
                       <span
                         className={`font-semibold flex items-center gap-1 ${
-                          inspection.status === 'SELESAI_CLOSED'
+                          inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED'
                             ? 'text-emerald-700'
                             : sla.isOverdue
                             ? 'text-rose-600 font-bold'
@@ -587,7 +618,9 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                         }`}
                       >
                         <Clock className="w-3 h-3" />
-                        {inspection.status === 'SELESAI_CLOSED' ? 'Selesai Tuntas' : sla.text}
+                        {inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED'
+                          ? (inspection.status === 'SELESAI_CLOSED' ? 'Selesai Tuntas' : 'Bebas SLA')
+                          : sla.text}
                       </span>
                     </div>
                   </div>
@@ -832,10 +865,16 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                       <td className="p-3.5">
                         <span
                           className={`font-semibold ${
-                            sla.isOverdue ? 'text-rose-600 font-bold' : 'text-slate-700'
+                            inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED'
+                              ? 'text-emerald-700'
+                              : sla.isOverdue
+                              ? 'text-rose-600 font-bold'
+                              : 'text-slate-700'
                           }`}
                         >
-                          {sla.text}
+                          {inspection.requiresCapa === false || inspection.status === 'SELESAI_CLOSED'
+                            ? (inspection.status === 'SELESAI_CLOSED' ? 'Selesai (Closed)' : 'Bebas CAPA')
+                            : sla.text}
                         </span>
                       </td>
                       <td className="p-3.5">
@@ -897,6 +936,20 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                           >
                             Detail
                           </button>
+                          {currentRole === 'ADMIN' && onDeleteInspection && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeletingInspection(inspection);
+                              }}
+                              type="button"
+                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 font-bold rounded-lg text-xs cursor-pointer transition-colors flex items-center gap-1"
+                              title="Hapus Sesi (Admin)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hapus</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -904,6 +957,101 @@ export const InspectionList: React.FC<InspectionListProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal: Delete Single Inspection */}
+      {deletingInspection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Hapus Sesi Pemeriksaan?</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Tindakan ini tidak dapat dibatalkan (Khusus Admin).</p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+              <p><span className="text-slate-500">Kode CAPA:</span> <strong className="font-mono text-emerald-700 dark:text-emerald-400">{deletingInspection.capaCode}</strong></p>
+              <p><span className="text-slate-500">Nama Sarana:</span> <strong className="text-slate-800 dark:text-slate-200">{deletingInspection.facility.name}</strong></p>
+              <p><span className="text-slate-500">Jumlah Temuan:</span> <strong className="text-slate-800 dark:text-slate-200">{deletingInspection.findings.length} Butir</strong></p>
+            </div>
+
+            <p className="text-xs text-rose-600 dark:text-rose-400">
+              Perhatian: Seluruh riwayat verifikasi, data matriks komoditi, dan berkas bukti terkait sesi ini akan dihapus.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingInspection(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteInspection && deletingInspection) {
+                    onDeleteInspection(deletingInspection.id);
+                  }
+                  setDeletingInspection(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Ya, Hapus Sesi</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal: Clear All Inspections */}
+      {showClearAllModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Kosongkan Semua Sesi CAPA?</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Tindakan pembersihan menyeluruh (Khusus Admin).</p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/30 rounded-xl border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300 space-y-1">
+              <p className="font-semibold">Anda akan menghapus seluruh {inspections.length} sesi pemeriksaan yang ada di SIMONCER.</p>
+              <p>Daftar sesi akan menjadi kosong total. Tindakan ini tidak dapat diurungkan kecuali Anda mereset data demo kembali.</p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowClearAllModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onClearAllInspections) {
+                    onClearAllInspections();
+                  }
+                  setShowClearAllModal(false);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Ya, Kosongkan Semua</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

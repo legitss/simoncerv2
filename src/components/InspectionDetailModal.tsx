@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { InspectionSession, UserRole } from '../types';
+import { InspectionSession, UserRole, EvidenceFile } from '../types';
 import { 
   X, 
   ArrowLeft,
@@ -40,10 +40,12 @@ import {
   Activity,
   UserCheck,
   FolderOpen,
-  Bell
+  Bell,
+  Trash2
 } from 'lucide-react';
 import { CommodityMatrixTable } from './CommodityMatrixTable';
 import { SibergasSurveyForm } from './SibergasSurveyForm';
+import { EvidenceFilePreviewModal } from './EvidenceFilePreviewModal';
 import { 
   formatIndonesianDate, 
   formatIndonesianDateTime, 
@@ -87,6 +89,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
   onUpdateInspection,
   onOpenFullPageMatrix,
   onOpenDocumentManager,
+  onDeleteInspection,
 }) => {
   const [activeTab, setActiveTab] = useState<
     'OVERVIEW' | 'MATRIX' | 'SRIKANDI' | 'SIBERGAS' | 'NOTIF' | 'AUDIT'
@@ -94,6 +97,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
 
   // Srikandi Workflow & Summary Report Modal State
   const [isSrikandiWorkflowOpen, setIsSrikandiWorkflowOpen] = useState(false);
+  const [previewEvidenceFile, setPreviewEvidenceFile] = useState<EvidenceFile | null>(null);
   const [isSummaryReportOpen, setIsSummaryReportOpen] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -270,7 +274,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
       <div className="bg-white flex flex-col w-full h-full overflow-hidden">
         
         {/* Dossier Header Bar (Full Screen Page Header) */}
-        <div className="bg-white text-[#1e3a5f] px-4 sm:px-6 py-3.5 flex items-center justify-between border-b border-blue-200/80 shrink-0">
+        <div className="bg-white dark:bg-slate-900 text-[#1e3a5f] dark:text-white px-4 sm:px-6 py-3.5 flex items-center justify-between border-b border-blue-200/80 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
             <button
               onClick={onClose}
@@ -299,7 +303,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                   {statusConfig.label}
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-[#1e3a5f] mt-1">
+              <h2 className="text-base sm:text-lg font-bold text-[#1e3a5f] dark:text-white mt-1">
                 {inspection.facility.name}
               </h2>
             </div>
@@ -375,7 +379,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
         </div>
 
         {/* Tab Navigation (Cleaned: Srikandi hidden for Petugas/Admin; Redundant Bukti CAPA and Evaluasi removed) */}
-        <div className="flex border-b border-slate-200 bg-slate-100 px-4 pt-2 gap-1.5 text-xs font-semibold overflow-x-auto shrink-0 scrollbar-none">
+        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 px-4 pt-2 gap-1.5 text-xs font-semibold overflow-x-auto shrink-0 scrollbar-none">
           {[
             { id: 'OVERVIEW', label: 'Ringkasan & Alur Sesi', icon: <Building2 className="w-4 h-4" /> },
             { id: 'MATRIX', label: 'Matriks Komoditi (PDF)', icon: <Table className="w-4 h-4 text-emerald-600" /> },
@@ -398,8 +402,8 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                 type="button"
                 className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-t-lg transition-all whitespace-nowrap ${
                   isActive
-                    ? 'bg-white text-slate-900 border-t-2 border-emerald-600 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-t-2 border-emerald-600 shadow-2xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
                 }`}
               >
                 {tab.icon}
@@ -410,7 +414,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
         </div>
 
         {/* Dossier Content Body */}
-        <div className="p-6 bg-slate-50 flex-1 overflow-y-auto space-y-6 text-xs">
+        <div className="p-6 bg-slate-50 dark:bg-slate-950 flex-1 overflow-y-auto space-y-6 text-xs text-slate-800 dark:text-slate-200">
           
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'OVERVIEW' && (
@@ -1138,20 +1142,39 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                         </div>
                         <p className="text-slate-700">{f.description}</p>
                         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200">
-                          <div className="flex items-center gap-2">
-                            <span>
-                              Bukti Terunggah: <strong>{f.capa.evidenceFiles.length} berkas</strong>
-                            </span>
-                            {f.capa.evidenceDriveUrl && (
-                              <a
-                                href={f.capa.evidenceDriveUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 font-semibold hover:underline"
-                                title="Buka Google Drive Bukti Sarana"
-                              >
-                                <span>📁 Drive Bukti ↗</span>
-                              </a>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <span>
+                                Bukti Terunggah: <strong>{f.capa.evidenceFiles.length} berkas</strong>
+                              </span>
+                              {f.capa.evidenceDriveUrl && (
+                                <a
+                                  href={f.capa.evidenceDriveUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 font-semibold hover:underline"
+                                  title="Buka Google Drive Bukti Sarana"
+                                >
+                                  <span>📁 Drive Bukti ↗</span>
+                                </a>
+                              )}
+                            </div>
+                            {f.capa.evidenceFiles && f.capa.evidenceFiles.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {f.capa.evidenceFiles.map((file, fileIdx) => (
+                                  <button
+                                    type="button"
+                                    key={`${file.id || 'ev'}-${fileIdx}`}
+                                    onClick={() => setPreviewEvidenceFile(file)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 rounded text-[10px] font-mono transition-all cursor-pointer group shadow-xs"
+                                    title="Klik untuk membuka dan melihat berkas bukti ini"
+                                  >
+                                    <Eye className="w-2.5 h-2.5 text-emerald-600 group-hover:scale-110 transition-transform shrink-0" />
+                                    <span className="truncate max-w-[140px] underline decoration-emerald-400/50">{file.name}</span>
+                                    <span className="text-[9px] text-emerald-700">({file.size})</span>
+                                  </button>
+                                ))}
+                              </div>
                             )}
                           </div>
                           <span
@@ -1177,77 +1200,6 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
           {/* TAB 2: MATRIKS KOMODITI (PDF & STANDAR RESMI BPOM) */}
           {activeTab === 'MATRIX' && (
             <div className="space-y-4">
-              <div className="p-4 bpom-hero-gradient text-[#1e3a5f] rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 border border-emerald-700/40 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-800 border border-emerald-500/30">
-                    <Table className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-extrabold text-sm sm:text-base text-[#1e3a5f]">
-                        Matriks CAPA Sesuai Jenis Fasilitas: {inspection.facility.type}
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 font-bold border border-emerald-400/40">
-                        Format Standar BPOM
-                      </span>
-                    </div>
-                    <p className="text-xs text-emerald-100/90 mt-0.5">
-                      Tata letak kolom, klausul butir temuan, persyaratan, hingga analisis kesenjangan disesuaikan secara otomatis berdasarkan formulir resmi BPOM untuk komoditi ini.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    onClick={() => setIsSrikandiWorkflowOpen(true)}
-                    type="button"
-                    className="px-3.5 py-2 bg-purple-700 hover:bg-purple-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
-                    title="Buka 5 Tahap Alur SOP Evaluasi & TTE SRIKANDI"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-purple-800" />
-                    <span>Alur TTE SRIKANDI</span>
-                  </button>
-
-                  <button
-                    onClick={() => setIsSummaryReportOpen(true)}
-                    type="button"
-                    className="px-3 py-2 bg-[#e8f1fb] hover:bg-[#d0e2f5] text-[#1e3a5f] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    title="Buka Laporan PDF Resmi Lengkap"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Laporan PDF</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      onClose();
-                      if (onOpenFullPageMatrix) {
-                        onOpenFullPageMatrix(inspection);
-                      } else {
-                        onOpenSubmitCapa();
-                      }
-                    }}
-                    type="button"
-                    className="px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
-                    title="Buka Matriks ini dalam Tampilan Penuh Layar tanpa batasan pop-up dialog agar seluruh kolom terbaca jelas"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Matriks Halaman Penuh (Bukan Pop-up)</span>
-                  </button>
-
-                  {currentRole === 'SARANA' && (
-                    <button
-                      onClick={onOpenSubmitCapa}
-                      type="button"
-                      className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
-                    >
-                      <FileCheck2 className="w-4 h-4" />
-                      <span>Input / Perbaiki CAPA</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
               {/* The Official Commodity Matrix Table */}
               <CommodityMatrixTable
                 inspection={inspection}
@@ -1259,6 +1211,14 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                 }}
                 onSaveMatrix={handleQuickSaveMatrix}
                 onOpenSrikandiWorkflow={() => setIsSrikandiWorkflowOpen(true)}
+                onOpenFullPageMatrix={() => {
+                  onClose();
+                  if (onOpenFullPageMatrix) {
+                    onOpenFullPageMatrix(inspection);
+                  } else {
+                    onOpenSubmitCapa();
+                  }
+                }}
               />
             </div>
           )}
@@ -1382,8 +1342,8 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
               </div>
 
               {inspection.sibergasSurvey?.completed ? (
-                <div className="p-5 bg-white rounded-2xl border border-slate-200 space-y-5">
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between flex-wrap gap-2 text-xs text-emerald-950">
+                <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5">
+                  <div className="p-4 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center justify-between flex-wrap gap-2 text-xs text-emerald-950 dark:text-emerald-200">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                       <div>
@@ -1391,7 +1351,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                         {formatIndonesianDateTime(inspection.sibergasSurvey.submittedAt)} oleh PIC sarana ({inspection.facility.picName}).
                       </div>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-bold text-[10px]">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-800 text-emerald-900 dark:text-emerald-100 font-bold text-[10px]">
                       STATUS: VALID / TERVERIFIKASI
                     </span>
                   </div>
@@ -1403,14 +1363,14 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                   />
                 </div>
               ) : (
-                <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
+                <div className="p-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-3">
                   <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                     <ShieldCheck className="w-8 h-8" />
                   </div>
-                  <h4 className="font-bold text-slate-800 text-base">
+                  <h4 className="font-bold text-slate-800 dark:text-slate-100 text-base">
                     Survei Integritas Petugas Belum Diisi
                   </h4>
-                  <p className="text-slate-500 text-xs max-w-md mx-auto leading-relaxed">
+                  <p className="text-slate-500 dark:text-slate-400 text-xs max-w-md mx-auto leading-relaxed">
                     Sistem SIMONCER mengintegrasikan SIBERGAS, di mana sarana atau pelaku usaha ({inspection.facility.name}) diwajibkan untuk mengisi survei kepuasan & integritas petugas sebelum mengirimkan dokumen perbaikan CAPA untuk pertama kali.
                   </p>
                   <div className="pt-2">
@@ -1445,7 +1405,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
 
                 {currentRole !== 'SARANA' && (
                   <div className="flex items-center gap-2 flex-wrap">
-                    {onOpenWaGatewaySettings && (
+                    {currentRole === 'ADMIN' && onOpenWaGatewaySettings && (
                       <button
                         onClick={onOpenWaGatewaySettings}
                         type="button"
@@ -1472,7 +1432,7 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
                       <Mail className="w-3.5 h-3.5" />
                       <span>Kirim Ulang Email</span>
                     </button>
-                    {onOpenNotificationSettings && (
+                    {currentRole === 'ADMIN' && onOpenNotificationSettings && (
                       <button
                         onClick={onOpenNotificationSettings}
                         type="button"
@@ -1859,8 +1819,8 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
         </div>
 
         {/* Dossier Footer */}
-        <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-between flex-wrap gap-2 shrink-0">
-          <div className="text-xs text-slate-500">
+        <div className="p-4 bg-slate-100 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             Dossier Sesi Pemeriksaan #{inspection.id} • Terakhir Diperbarui: {formatIndonesianDateTime(inspection.updatedAt)}
           </div>
           <div className="flex items-center gap-2">
@@ -1874,10 +1834,26 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
               <span>Cetak / Unduh Laporan PDF</span>
             </button>
 
+            {currentRole === 'ADMIN' && onDeleteInspection && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Hapus sesi pemeriksaan ${inspection.capaCode} (${inspection.facility.name})? Seluruh data sesi ini akan dihapus permanen.`)) {
+                    onDeleteInspection(inspection.id);
+                    onClose();
+                  }
+                }}
+                className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-800 rounded-lg text-xs font-semibold border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Hapus sesi pemeriksaan ini secara permanen (Khusus Admin)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus Sesi</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               type="button"
-              className="px-4 py-2 bg-white hover:bg-[#e8f1fb] text-[#1e3a5f] rounded-lg text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-[#e8f1fb] dark:hover:bg-slate-700 text-[#1e3a5f] dark:text-slate-200 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer"
             >
               Tutup Berkas
             </button>
@@ -1906,6 +1882,14 @@ export const InspectionDetailModal: React.FC<InspectionDetailModalProps> = ({
         }}
       />
 
+          {/* Modal Pratinjau Dokumen & Foto Bukti CAPA untuk Admin & Petugas */}
+      <EvidenceFilePreviewModal
+        isOpen={Boolean(previewEvidenceFile)}
+        onClose={() => setPreviewEvidenceFile(null)}
+        file={previewEvidenceFile}
+        facilityName={inspection.facility.name}
+        capaCode={inspection.capaCode}
+      />
     </div>
   );
 };

@@ -83,6 +83,41 @@ html.dark .bpom-hero-gradient {
   background:
     radial-gradient(600px 380px at 88% 16%, rgba(52, 168, 122, 0.18), transparent 70%),
     linear-gradient(135deg, #172a45 0%, #1e385b 52%, #194247 100%);
+  color: #ffffff;
+}
+html.dark .bpom-hero-gradient h2,
+html.dark .bpom-hero-gradient h3,
+html.dark .bpom-hero-gradient h4 {
+  color: #ffffff !important;
+}
+html.dark .bpom-hero-gradient .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+html.dark .bpom-hero-gradient .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+html.dark .bpom-hero-gradient .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+html.dark .bpom-hero-gradient .text-blue-800 {
+  color: #7dd3fc !important;
+}
+/* Ensure inner white boxes in dark mode have dark background and crisp readable text */
+html.dark .bpom-hero-gradient .bg-white\/85,
+html.dark .bpom-hero-gradient .bg-white\/90,
+html.dark .bpom-hero-gradient .bg-white {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  border-color: rgba(51, 65, 85, 0.8) !important;
+}
+html.dark .bpom-hero-gradient .bg-white\/85 .text-\[\#1e3a5f\],
+html.dark .bpom-hero-gradient .bg-white\/90 .text-\[\#1e3a5f\],
+html.dark .bpom-hero-gradient .bg-white .text-\[\#1e3a5f\] {
+  color: #f8fafc !important;
+}
+html.dark .bpom-hero-gradient .bg-white\/85 .text-slate-600,
+html.dark .bpom-hero-gradient .bg-white\/90 .text-slate-600,
+html.dark .bpom-hero-gradient .bg-white .text-slate-600 {
+  color: #94a3b8 !important;
 }
 
 .bpom-active-gradient {
@@ -137,4 +172,91 @@ html.dark .glass-bottom-nav {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
+
+/* ========================================================
+   Custom Engaging Animations for Dynamic SIMONCER Landing
+   ======================================================== */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(0.8deg);
+  }
+}
+
+@keyframes floatReverse {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(8px) rotate(-0.8deg);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-150%) skewX(-15deg);
+  }
+  100% {
+    transform: translateX(250%) skewX(-15deg);
+  }
+}
+
+@keyframes softBounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes gradientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: floatReverse 7s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 5s ease-in-out infinite;
+}
+
+.animate-shimmer-sweep {
+  animation: shimmerSweep 3.5s ease-in-out infinite;
+}
+
+.animate-soft-bounce {
+  animation: softBounce 2.8s ease-in-out infinite;
+}
+
+.animate-gradient-shift {
+  background-size: 200% 200%;
+  animation: gradientShift 8s ease infinite;
 }
