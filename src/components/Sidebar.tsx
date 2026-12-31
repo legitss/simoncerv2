@@ -542,31 +542,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             )}
 
-            {/* Rekap Laporan PDF (Khusus Admin Balai, Disembunyikan pada Supervisor) */}
-            {currentRole === 'ADMIN' && onOpenPrintReport && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenPrintReport();
-                  if (isOpenMobile) onCloseMobile();
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl font-bold text-xs text-slate-600 dark:text-slate-300 hover:bg-[#2c4c70]/[0.06] dark:hover:bg-slate-800 hover:text-[#243b55] dark:hover:text-white transition-all cursor-pointer group relative"
-                title="Cetak Laporan Rekapitulasi Pengawasan & CAPA Balai"
-              >
-                <span className="w-6 h-6 rounded-lg bg-purple-500/10 dark:bg-slate-800 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                  <Printer className="w-3.5 h-3.5" />
-                </span>
-                
-                {!isCollapsed ? (
-                  <span className="flex-1 text-left truncate">Cetak Rekap Balai</span>
-                ) : (
-                  <div className="absolute left-full ml-2 hidden group-hover:block px-2.5 py-1.5 bg-[#243b55] text-white text-xs rounded-lg shadow-lg whitespace-nowrap z-50 font-sans">
-                    Cetak Rekap Balai
-                  </div>
-                )}
-              </button>
-            )}
-
             {/* Portal Publik Sarana */}
             <button
               type="button"
