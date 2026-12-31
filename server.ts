@@ -6,6 +6,8 @@ import { registerSyncRoutes } from './server/syncApi';
 import { PDFParse } from 'pdf-parse';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import fs from 'fs';
+import path from 'path';
 
 const execAsync = promisify(exec);
 
@@ -1100,41 +1102,82 @@ app.get('/api/system/update-status', async (_req, res) => {
 });
 
 app.post('/api/system/apply-update', async (_req, res) => {
+  const cwd = process.cwd();
+  const dataStorePath = path.join(cwd, 'data', 'simoncer_store.json');
+  let backupDataStore: string | null = null;
+
   try {
-    const cwd = process.cwd();
+    // 1. Backup live runtime store so update never overwrites user data
+    if (fs.existsSync(dataStorePath)) {
+      backupDataStore = fs.readFileSync(dataStorePath, 'utf8');
+    }
+
     const { stdout: branchOut } = await execAsync('git branch --show-current', { cwd, timeout: 10000 });
     const branch = branchOut.trim() || 'main';
 
-    // Pull with autostash so local runtime files or minor edits don't block the update
-    const { stdout: pullOut, stderr: pullErr } = await execAsync(
-      `git pull --rebase --autostash origin ${branch}`,
-      { cwd, timeout: 45000 }
-    );
+    // 2. Fetch latest & check if package.json changed
+    await execAsync(`git fetch origin ${branch}`, { cwd, timeout: 25000 });
+    const { stdout: changedFiles } = await execAsync(`git diff --name-only HEAD origin/${branch}`, {
+      cwd,
+      timeout: 5000,
+    }).catch(() => ({ stdout: '' }));
+
+    // 3. Clean untracked/rebuilt files in dist/ so they never block merge/pull
+    await execAsync('git clean -fd dist', { cwd, timeout: 10000 }).catch(() => {});
+    await execAsync('git checkout -- dist', { cwd, timeout: 10000 }).catch(() => {});
+
+    // 4. Pull latest code cleanly
+    let pullOut = '';
+    try {
+      const pullRes = await execAsync(`git pull --rebase --autostash origin ${branch}`, {
+        cwd,
+        timeout: 45000,
+      });
+      pullOut = pullRes.stdout;
+    } catch {
+      // Fallback to hard reset to origin/branch if rebase still conflicts on build artifacts
+      await execAsync('git rebase --abort', { cwd, timeout: 5000 }).catch(() => {});
+      const resetRes = await execAsync(`git reset --hard origin/${branch}`, { cwd, timeout: 20000 });
+      pullOut = resetRes.stdout;
+    }
+
+    // 5. Restore live runtime data store immediately
+    if (backupDataStore !== null) {
+      fs.mkdirSync(path.dirname(dataStorePath), { recursive: true });
+      fs.writeFileSync(dataStorePath, backupDataStore, 'utf8');
+    }
 
     const { stdout: newHashOut } = await execAsync('git rev-parse --short HEAD', { cwd, timeout: 5000 });
     const newCommit = newHashOut.trim();
 
-    // If package.json changed, install dependencies
-    const combinedPull = `${pullOut}\n${pullErr}`;
-    if (combinedPull.includes('package.json')) {
-      await execAsync('npm install', { cwd, timeout: 90000 }).catch((e) => {
+    // 6. Install dependencies if package.json changed
+    if (changedFiles.includes('package.json')) {
+      await execAsync('npm install --legacy-peer-deps', { cwd, timeout: 90000 }).catch((e) => {
         console.warn('[Self-Update npm install warning]', e?.message || e);
       });
     }
 
-    // Rebuild dist if running in production mode
+    // 7. Rebuild dist if running in production mode
     if (process.env.NODE_ENV === 'production') {
       await execAsync('npm run build', { cwd, timeout: 90000 });
     }
 
     return res.json({
       success: true,
-      message: `Aplikasi berhasil diperbarui ke versi terbaru (${newCommit}). Silakan muat ulang halaman untuk menerapkan pembaruan.`,
+      message: `Aplikasi berhasil diperbarui ke versi terbaru (${newCommit}). Data pemeriksaan tetap aman 100%. Silakan muat ulang halaman!`,
       newCommit,
       output: pullOut.trim() || 'Pembaruan berhasil diterapkan.',
       updatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
+    if (backupDataStore !== null) {
+      try {
+        fs.mkdirSync(path.dirname(dataStorePath), { recursive: true });
+        fs.writeFileSync(dataStorePath, backupDataStore, 'utf8');
+      } catch {
+        // ignore restore error
+      }
+    }
     console.error('[System Apply Update Error]', err?.message || err);
     return res.status(500).json({
       success: false,
